@@ -688,8 +688,11 @@ struct NhTagSearchResultView: View {
 
     /// タグクエリ + 言語フィルタを合成した実効クエリ。
     private var effectiveQuery: String {
-        if let lq = languageQuery, !lq.isEmpty { return search.query + " " + lq }
-        return search.query
+        var q = search.query
+        if let lq = languageQuery, !lq.isEmpty { q += " " + lq }
+        // Tag query is always a positive term, so the negative AI token is safe to add here.
+        if AIContentFilter.isEnabled { q += " " + AIContentFilter.nhentaiQueryToken }
+        return q
     }
 
     var body: some View {
@@ -832,7 +835,7 @@ struct NhTagSearchResultView: View {
         currentPage = 1
         do {
             let result = try await NhentaiClient.search(query: effectiveQuery, page: 1)
-            galleries = result.result
+            galleries = AIContentFilter.filtered(result.result)
             hasMore = result.num_pages > 1
         } catch {
             LogManager.shared.log("nhentai", "tag search failed: \(error.localizedDescription)")
@@ -847,7 +850,7 @@ struct NhTagSearchResultView: View {
         do {
             let result = try await NhentaiClient.search(query: effectiveQuery, page: currentPage)
             // 田中報告 2026-04-27 同型: append 時に同 id 重複除外 (LazyVGrid 空白行対策、B3 共通)
-            galleries.appendDeduplicated(result.result)
+            galleries.appendDeduplicated(AIContentFilter.filtered(result.result))
             hasMore = currentPage < result.num_pages
         } catch {
             LogManager.shared.log("nhentai", "tag search next failed: \(error.localizedDescription)")

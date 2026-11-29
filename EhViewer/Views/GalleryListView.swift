@@ -18,8 +18,9 @@ enum GalleryTab: String, CaseIterable {
 
 /// ソースモード
 enum GallerySource: CaseIterable {
-    case ehentai
+    // nhentai first: it is the default source (picker / swipe page order follows allCases)
     case nhentai
+    case ehentai
 
     func label(isLoggedIn: Bool) -> String {
         switch self {
@@ -32,7 +33,7 @@ enum GallerySource: CaseIterable {
 struct GalleryListView: View {
     @ObservedObject var authVM: AuthViewModel
     @State private var selectedTab: GalleryTab = .all
-    @State private var selectedSource: GallerySource = .ehentai
+    @State private var selectedSource: GallerySource = .nhentai
     @StateObject private var allVM = GalleryListViewModel()
     @StateObject private var doujinshiVM = GalleryListViewModel()
     @StateObject private var mangaVM = GalleryListViewModel()
@@ -51,6 +52,9 @@ struct GalleryListView: View {
     /// 直近入力を sheet 再表示で復元するため state を保持。
     @State private var showAdvancedSearch = false
     @State private var advSearchLanguages: Set<String> = []
+    /// nhentai search form (its own screen, NhentaiSearchView) — reopened with the last search.
+    @State private var nhSearchForm = NhSearchForm()
+    @AppStorage(UDKey.excludeAIGenerated) private var excludeAI = false
 
     private var currentVM: GalleryListViewModel {
         switch selectedTab {
@@ -80,10 +84,10 @@ struct GalleryListView: View {
 
                 #if targetEnvironment(macCatalyst)
                 // Mac Catalyst は従来の条件分岐 (マウス操作、Picker でソース切替)。
-                if selectedSource == .ehentai {
-                    ehentaiContent
-                } else {
+                if selectedSource == .nhentai {
                     nhentaiContent
+                } else {
+                    ehentaiContent
                 }
                 #else
                 // 田中要望 2026-06-08: 左右スワイプで E-Hentai ⇄ nhentai を切替。
@@ -91,8 +95,8 @@ struct GalleryListView: View {
                 // スクロール位置が保持され、再フェッチも起きずシームレスに切替わる。
                 // 上部セグメント Picker と双方向バインド (Picker タップでもスワイプでも同期)。
                 TabView(selection: $selectedSource) {
-                    ehentaiContent.tag(GallerySource.ehentai)
                     nhentaiContent.tag(GallerySource.nhentai)
+                    ehentaiContent.tag(GallerySource.ehentai)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 // 白帯修正 (2026-07-21): TabView(.page)=内部UIPageViewControllerが下端safe area
@@ -174,6 +178,14 @@ struct GalleryListView: View {
             .onChange(of: selectedSource) { _, _ in
                 searchText = ""
             }
+            // "Exclude AI-generated" toggled (in either search screen) → reload both sources.
+            .onChange(of: excludeAI) { _, _ in
+                Task { await nhVM.refresh() }
+                // Only reload E-Hentai if it was already loaded (don't wake it up when unused).
+                if !currentVM.galleries.isEmpty {
+                    Task { await currentVM.refresh() }
+                }
+            }
             #if !targetEnvironment(macCatalyst)
             // 田中要望 2026-05-01: ギャラリーをブラー透過 + 一回り小さい角丸ウィンドウで表示。
             // キャンセルボタン or 外周タップで閉じる。
@@ -209,27 +221,32 @@ struct GalleryListView: View {
                 .ignoresSafeArea()
                 .onTapGesture { dismissSearch() }
 
-            AdvancedSearchView(
-                mode: selectedSource == .nhentai ? .nhentai : .ehentai(currentHost),
-                initialText: "",
-                initialCategories: [],
-                initialLanguages: advSearchLanguages,
-                onClose: { dismissSearch() }
-            ) { text, categoryFilter, baseQuery, _, languages, minRating in
-                advSearchLanguages = languages
-                if selectedSource == .ehentai {
-                    searchText = text
-                    currentVM.searchText = text
-                    currentVM.categoryFilter = categoryFilter
-                    currentVM.baseQuery = baseQuery
-                    currentVM.minRating = minRating >= 2 ? minRating : nil
-                    isSearchActive = !text.isEmpty || categoryFilter != nil || baseQuery != nil || (minRating >= 2)
-                    Task { await currentVM.refresh() }
+            Group {
+                if selectedSource == .nhentai {
+                    NhentaiSearchView(
+                        initialForm: nhSearchForm,
+                        initialSort: nhVM.sortMode,
+                        onClose: { dismissSearch() }
+                    ) { form, sort in
+                        applyNhentaiSearch(form: form, sort: sort)
+                    }
                 } else {
-                    searchText = text
-                    nhVM.searchText = text
-                    nhVM.isSearchActive = !text.isEmpty
-                    Task { await nhVM.search() }
+                    AdvancedSearchView(
+                        mode: .ehentai(currentHost),
+                        initialText: "",
+                        initialCategories: [],
+                        initialLanguages: advSearchLanguages,
+                        onClose: { dismissSearch() }
+                    ) { text, categoryFilter, baseQuery, _, languages, minRating in
+                        advSearchLanguages = languages
+                        searchText = text
+                        currentVM.searchText = text
+                        currentVM.categoryFilter = categoryFilter
+                        currentVM.baseQuery = baseQuery
+                        currentVM.minRating = minRating >= 2 ? minRating : nil
+                        isSearchActive = !text.isEmpty || categoryFilter != nil || baseQuery != nil || (minRating >= 2)
+                        Task { await currentVM.refresh() }
+                    }
                 }
             }
             .frame(maxWidth: 720)
@@ -244,6 +261,25 @@ struct GalleryListView: View {
         }
     }
     #endif
+
+    /// Apply a search from NhentaiSearchView (query + sort).
+    private func applyNhentaiSearch(form: NhSearchForm, sort: NhSortMode) {
+        nhSearchForm = form
+        let query = form.query
+        searchText = query
+        nhVM.searchText = query
+        let sortChanged = nhVM.sortMode != sort
+        // Changing sortMode triggers .onChange(of: nhVM.sortMode) → refresh, so only load here otherwise.
+        if query.isEmpty {
+            nhVM.isSearchActive = false
+            nhVM.sortMode = sort
+            if !sortChanged { Task { await nhVM.refresh() } }
+        } else {
+            nhVM.isSearchActive = true
+            nhVM.sortMode = sort
+            if !sortChanged { Task { await nhVM.search() } }
+        }
+    }
 
     // MARK: - E-Hentai
 
@@ -311,7 +347,6 @@ struct GalleryListView: View {
             allVM.host = initialHost
             doujinshiVM.host = initialHost
             mangaVM.host = initialHost
-            nhVM.languageFilter = authVM.isLoggedIn ? "-language:english -language:chinese -language:korean" : nil
             setupVM(allVM, tab: .all)
             setupVM(doujinshiVM, tab: .doujinshi)
             setupVM(mangaVM, tab: .manga)
@@ -332,11 +367,9 @@ struct GalleryListView: View {
             allVM.host = newHost
             doujinshiVM.host = newHost
             mangaVM.host = newHost
-            nhVM.languageFilter = authVM.isLoggedIn ? "-language:english -language:chinese -language:korean" : nil
             allVM.galleries = []
             doujinshiVM.galleries = []
             mangaVM.galleries = []
-            nhVM.galleries = []
             isSearchActive = false
             Task { await currentVM.refresh() }
         }
@@ -358,6 +391,7 @@ struct GalleryListView: View {
                             .lineLimit(1)
                         Button {
                             searchText = ""
+                            nhSearchForm = NhSearchForm()
                             nhVM.clearSearch()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
@@ -375,15 +409,15 @@ struct GalleryListView: View {
                 .padding(.vertical, 4)
             }
 
-            if !nhVM.isSearchActive {
-                Picker("並び順", selection: $nhVM.sortMode) {
-                    Text("新着").tag(NhSortMode.recent)
-                    Text("人気").tag(NhSortMode.popular)
+            // Sort applies to browsing and to search results (nhentai supports sort on search).
+            Picker("Sort", selection: $nhVM.sortMode) {
+                ForEach(NhSortMode.allCases, id: \.self) { mode in
+                    Text(mode.shortLabel).tag(mode)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 6)
             }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.vertical, 6)
 
             TipView(NhentaiSearchTip(), arrowEdge: .top)
                 .padding(.horizontal)

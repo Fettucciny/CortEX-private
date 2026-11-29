@@ -55,6 +55,10 @@ nonisolated enum UDKey {
     // MARK: - 表示 / レイアウト
     static let appTheme = "appTheme"
     static let galleryListLayout = "galleryListLayout"
+    /// nhentai browse sort (NhSortMode.rawValue)
+    static let nhSortMode = "nhSortMode"
+    /// Hide AI-generated works (tag "ai generated" or "AI" in the title) on both sites
+    static let excludeAIGenerated = "excludeAIGenerated"
     static let libraryListLayout = "libraryListLayout"
     static let downloadsCompletedSortOrderRaw = "downloadsCompletedSortOrderRaw"
     static let showAdvancedSettings = "showAdvancedSettings"

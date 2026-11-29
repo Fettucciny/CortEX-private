@@ -400,12 +400,21 @@ struct ContentView: View {
     }
 
     private func buildLockTiles() {
+        // nhentai favorites first; top up with E-Hentai favorites only if there aren't enough cached nh covers.
         var images: [PlatformImage] = []
-        for g in FavoritesCache.shared.load().shuffled() {
-            if let url = g.coverURL, let img = ImageCache.shared.image(for: url) {
+        for g in NhentaiFavoritesCache.shared.load().shuffled() {
+            if let url = NhentaiClient.cardCoverURL(for: g), let img = ImageCache.shared.image(for: url) {
                 images.append(img)
             }
             if images.count >= 20 { break }
+        }
+        if images.count < 20 {
+            for g in FavoritesCache.shared.load().shuffled() {
+                if let url = g.coverURL, let img = ImageCache.shared.image(for: url) {
+                    images.append(img)
+                }
+                if images.count >= 20 { break }
+            }
         }
         guard !images.isEmpty else { return }
 

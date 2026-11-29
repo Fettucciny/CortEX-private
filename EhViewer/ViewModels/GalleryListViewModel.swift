@@ -42,13 +42,13 @@ class GalleryListViewModel: ObservableObject {
             let key = listCacheKey()
             cacheKey = key
             if let cached = Self.loadListCache(key: key) {
-                galleries = cached
+                galleries = AIContentFilter.filtered(cached)
                 LogManager.shared.log("Reader", "gallery list: \(cached.count) items from list cache")
             } else {
                 // 一覧キャッシュなし → お気に入りキャッシュで仮表示
                 let favs = FavoritesCache.shared.load()
                 if !favs.isEmpty {
-                    galleries = favs
+                    galleries = AIContentFilter.filtered(favs)
                     LogManager.shared.log("Reader", "gallery list: \(favs.count) items from favorites cache (placeholder)")
                 }
             }
@@ -87,8 +87,9 @@ class GalleryListViewModel: ObservableObject {
             LogManager.shared.log("Reader", "gallery list: \(result.galleries.count) items in \(String(format: "%.0f", elapsed))ms")
             LogManager.shared.log("Perf", "loadGalleries: \(Int(elapsed))ms count=\(result.galleries.count) page=\(currentPage) reset=\(reset)")
 
+            let visible = AIContentFilter.filtered(result.galleries)
             if reset {
-                galleries = result.galleries
+                galleries = visible
                 // データ総入れ替え → List を先頭へ戻す (新着が上に隠れる / 検索で前の位置が残る対策)
                 scrollResetToken += 1
                 // キャッシュ保存
@@ -99,7 +100,7 @@ class GalleryListViewModel: ObservableObject {
                 // 田中報告 2026-04-27: 言ったり戻ったりで galleries に同 gid が入ると
                 // LazyVGrid + .id(gid) で SwiftUI が同一 view と見なし row 抜け / 空白化。
                 // append 時に重複除外 (B3: nh 側と共通の appendDeduplicated)。
-                let skipped = galleries.appendDeduplicated(result.galleries)
+                let skipped = galleries.appendDeduplicated(visible)
                 if skipped > 0 {
                     LogManager.shared.log("GalleryList", "dedupe append: skipped \(skipped) dup of \(result.galleries.count)")
                 }
@@ -183,6 +184,9 @@ class GalleryListViewModel: ObservableObject {
         if !searchText.isEmpty {
             parts.append(searchText)
         }
+        if AIContentFilter.isEnabled {
+            parts.append(AIContentFilter.ehentaiQueryToken)
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
@@ -194,6 +198,9 @@ class GalleryListViewModel: ObservableObject {
         }
         if !searchText.isEmpty {
             parts.append(TagTranslator.translate(searchText))
+        }
+        if AIContentFilter.isEnabled {
+            parts.append(AIContentFilter.ehentaiQueryToken)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

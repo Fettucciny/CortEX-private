@@ -422,15 +422,7 @@ struct NhentaiCardView: View {
         // v2: thumbnailPathがあればそれを使う、なければimages.cover
         // thumbnailPath はネットワーク由来文字列なので percent-encode + URL 生成失敗時は
         // cover 経路へフォールバック (旧実装の強制 unwrap はクラッシュ要因)
-        let url: URL
-        if let thumbPath = gallery.thumbnailPath,
-           let thumbURL = URL(string: "https://t.nhentai.net/" + (thumbPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? thumbPath)) {
-            url = thumbURL
-        } else if let cover = gallery.images?.cover {
-            url = NhentaiClient.coverURL(mediaId: gallery.media_id, ext: cover.ext, path: cover.path)
-        } else {
-            return
-        }
+        guard let url = NhentaiClient.cardCoverURL(for: gallery) else { return }
 
         if let cached = ImageCache.shared.image(for: url) {
             coverImage = cached
@@ -494,15 +486,7 @@ struct NhentaiCoverView: View {
     private func loadCover() {
         // thumbnailPath はネットワーク由来文字列なので percent-encode + URL 生成失敗時は
         // cover 経路へフォールバック (旧実装の強制 unwrap はクラッシュ要因)
-        let url: URL
-        if let thumbPath = gallery.thumbnailPath,
-           let thumbURL = URL(string: "https://t.nhentai.net/" + (thumbPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? thumbPath)) {
-            url = thumbURL
-        } else if let cover = gallery.images?.cover {
-            url = NhentaiClient.coverURL(mediaId: gallery.media_id, ext: cover.ext, path: cover.path)
-        } else {
-            return
-        }
+        guard let url = NhentaiClient.cardCoverURL(for: gallery) else { return }
 
         if let cached = ImageCache.shared.image(for: url) {
             coverImage = cached

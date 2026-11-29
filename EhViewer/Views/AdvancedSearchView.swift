@@ -41,6 +41,7 @@ struct AdvancedSearchView: View {
     @State private var selectedCategories: Set<GalleryCategory>
     @State private var selectedLanguages: Set<String>
     @State private var minRating = 0
+    @AppStorage(UDKey.excludeAIGenerated) private var excludeAI = false
 
     /// 履歴 store key (host ごとに分離)
     private var hostKey: String {
@@ -147,6 +148,18 @@ struct AdvancedSearchView: View {
                         }
                     } header: {
                         Text("最低評価")
+                    }
+                }
+
+                if case .ehentai = mode {
+                    Section {
+                        Toggle(isOn: $excludeAI) {
+                            Label("Exclude AI-generated", systemImage: "cpu")
+                        }
+                    } footer: {
+                        Text("Hides works tagged \"ai generated\" or with \"AI\" in the title. Applies to browsing and search on both sites.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -379,7 +392,7 @@ struct AdvancedSearchView: View {
 
 /// iOS 26+ の Liquid Glass エフェクト (実機で対応している場合のみ Form の標準背景を消す)。
 /// 旧 OS は Form のデフォルト不透明背景のまま (chip 色が問題なく出る既存挙動を維持)。
-private struct LiquidGlassFormBackground: ViewModifier {
+struct LiquidGlassFormBackground: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content

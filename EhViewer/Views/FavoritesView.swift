@@ -7,7 +7,7 @@ struct FavoritesView: View {
     @ObservedObject private var favCache = FavoritesCache.shared
     @ObservedObject private var nhFavCache = NhentaiFavoritesCache.shared
     @State private var showWallpaper = false
-    @State private var favSource: GallerySource = .ehentai
+    @State private var favSource: GallerySource = .nhentai
     @State private var nhFavorites: [NhentaiClient.NhGallery] = []
     @State private var isLoadingNh = false
     @State private var nhErrorMessage: String?
@@ -27,8 +27,8 @@ struct FavoritesView: View {
             VStack(spacing: 0) {
                 // ソース切替
                 Picker("ソース", selection: $favSource) {
-                    Text("E-Hentai").tag(GallerySource.ehentai)
                     Text("nhentai").tag(GallerySource.nhentai)
+                    Text("E-Hentai").tag(GallerySource.ehentai)
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)

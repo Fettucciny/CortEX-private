@@ -132,10 +132,12 @@ struct WallpaperView: View {
     // MARK: - 画像ロード
 
     private func loadImages() async {
-        let galleries = FavoritesCache.shared.load()
+        // nhentai favorites first, then E-Hentai favorites.
+        let nhURLs = NhentaiFavoritesCache.shared.load().compactMap { NhentaiClient.cardCoverURL(for: $0) }
+        let ehURLs = FavoritesCache.shared.load().compactMap(\.coverURL)
         // URL重複を排除（同じ表紙が複数回登録されているケース対策）
         var seen = Set<URL>()
-        masterPool = galleries.compactMap(\.coverURL).filter { seen.insert($0).inserted }
+        masterPool = (nhURLs + ehURLs).filter { seen.insert($0).inserted }
 
         // バックグラウンドでリサイズ済み画像を準備
         let pool = masterPool

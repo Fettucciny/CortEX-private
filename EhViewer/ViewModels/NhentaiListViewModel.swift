@@ -1,9 +1,40 @@
 import Foundation
 import Combine
 
+/// nhentai sort orders (same options as the website: Recent / Popular today / week / month / all time).
+/// rawValue is persisted; `apiSort` is the v2 `sort=` parameter (nil = date order).
 enum NhSortMode: String, CaseIterable {
     case recent = "recent"
+    case popularToday = "popular-today"
+    case popularWeek = "popular-week"
+    case popularMonth = "popular-month"
     case popular = "popular"
+
+    var apiSort: String? {
+        self == .recent ? nil : rawValue
+    }
+
+    /// Short label for the segmented picker
+    var shortLabel: String {
+        switch self {
+        case .recent: return "Recent"
+        case .popularToday: return "Today"
+        case .popularWeek: return "Week"
+        case .popularMonth: return "Month"
+        case .popular: return "All time"
+        }
+    }
+
+    /// Longer label for menus
+    var label: String {
+        switch self {
+        case .recent: return "Recent"
+        case .popularToday: return "Popular today"
+        case .popularWeek: return "Popular this week"
+        case .popularMonth: return "Popular this month"
+        case .popular: return "Popular all time"
+        }
+    }
 }
 
 @MainActor
@@ -13,7 +44,9 @@ class NhentaiListViewModel: ObservableObject {
     @Published var hasMore = true
     @Published var searchText = ""
     @Published var isSearchActive = false
-    @Published var sortMode: NhSortMode = .recent
+    @Published var sortMode: NhSortMode = NhSortMode(rawValue: UserDefaults.standard.string(forKey: UDKey.nhSortMode) ?? "") ?? .recent {
+        didSet { UserDefaults.standard.set(sortMode.rawValue, forKey: UDKey.nhSortMode) }
+    }
     /// 取得失敗時の UI 通知用 (catch でログのみだと田中に何も見えない)
     @Published var errorMessage: String?
     /// E-H 側 (v02a-f13) と同方式: データ総入れ替え (検索/更新) のたび +1 し、
@@ -29,10 +62,8 @@ class NhentaiListViewModel: ObservableObject {
         errorMessage = nil
 
         do {
-            let query = buildQuery()
-            let sort = sortMode == .popular ? "popular" : nil
-            let result = try await NhentaiClient.search(query: query, page: 1, sort: sort)
-            galleries = result.result
+            let result = try await fetchPage(1)
+            galleries = AIContentFilter.filtered(result.result)
             hasMore = result.num_pages > 1
             currentPage = 1
             scrollResetToken += 1  // 総入れ替え → ScrollList を先頭へ固定
@@ -52,12 +83,10 @@ class NhentaiListViewModel: ObservableObject {
         currentPage += 1
 
         do {
-            let query = buildQuery()
-            let sort = sortMode == .popular ? "popular" : nil
-            let result = try await NhentaiClient.search(query: query, page: currentPage, sort: sort)
+            let result = try await fetchPage(currentPage)
             // 田中報告 2026-04-27: append 時に同 id 重複除外 (LazyVGrid 空白化対策)
             // B3: E-H 側と共通の appendDeduplicated
-            galleries.appendDeduplicated(result.result)
+            galleries.appendDeduplicated(AIContentFilter.filtered(result.result))
             hasMore = currentPage < result.num_pages
         } catch {
             // 失敗時にページ番号を戻さないと該当ページ 25 件が恒久欠落するので rollback
@@ -86,7 +115,13 @@ class NhentaiListViewModel: ObservableObject {
                 let full = try await NhentaiClient.fetchGallery(id: targetID)
                 // await 復帰後: galleries は差し替わっている可能性 → id で現在位置を再特定。
                 if let idx = galleries.firstIndex(where: { $0.id == targetID }) {
-                    galleries[idx] = full
+                    if AIContentFilter.isEnabled && AIContentFilter.isAIGenerated(full) {
+                        // Full detail revealed the "ai generated" tag → drop it from the list.
+                        galleries.remove(at: idx)
+                        if idx <= i { i -= 1 }
+                    } else {
+                        galleries[idx] = full
+                    }
                 }
             } catch {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -118,16 +153,42 @@ class NhentaiListViewModel: ObservableObject {
         Task { await refresh() }
     }
 
-    /// 言語フィルタ（E-Hentaiの言語設定と連動）
-    @Published var languageFilter: String?
+    /// Server-side AI exclusion token is used unless nhentai rejected / emptied a query because of it
+    /// (then only the client-side filter applies for the rest of the session).
+    private var useServerAIExclusion = true
 
-    private func buildQuery() -> String {
+    /// Fetch one result page with the current query + sort, applying the AI exclusion token when enabled.
+    private func fetchPage(_ page: Int) async throws -> NhentaiClient.NhSearchResult {
+        let sort = sortMode.apiSort
+        guard AIContentFilter.isEnabled && useServerAIExclusion else {
+            return try await NhentaiClient.search(query: buildQuery(includeAIExclusion: false), page: page, sort: sort)
+        }
+        do {
+            let result = try await NhentaiClient.search(query: buildQuery(includeAIExclusion: true), page: page, sort: sort)
+            if page > 1 || !result.result.isEmpty { return result }
+            LogManager.shared.log("AIFilter", "nhentai query with AI exclusion returned 0 results, retrying without it")
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            LogManager.shared.log("AIFilter", "nhentai query with AI exclusion failed (\(error.localizedDescription)), retrying without it")
+        }
+        let result = try await NhentaiClient.search(query: buildQuery(includeAIExclusion: false), page: page, sort: sort)
+        if !result.result.isEmpty {
+            // The token itself broke the query → keep filtering client-side only.
+            useServerAIExclusion = false
+        }
+        return result
+    }
+
+    /// nhentai query. The search text is already in nhentai syntax (NhentaiSearchView builds it);
+    /// TagTranslator is NOT applied — it produces E-Hentai-only syntax (`female:"x$"`) that nhentai rejects.
+    private func buildQuery(includeAIExclusion: Bool) -> String {
         var parts: [String] = []
         if isSearchActive && !searchText.isEmpty {
-            parts.append(TagTranslator.translate(searchText))
+            parts.append(searchText)
         }
-        if let lang = languageFilter, !lang.isEmpty {
-            parts.append(lang)
+        if includeAIExclusion {
+            parts.append(AIContentFilter.nhentaiQueryToken)
         }
         return parts.joined(separator: " ")
     }

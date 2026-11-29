@@ -18,6 +18,8 @@ nonisolated enum NhentaiClient {
         let num_pages: Int
         let tags: [NhTag]?
         let thumbnailPath: String?  // v2 search: サムネパス
+        /// v2 search results only have numeric tag ids (used by AIContentFilter)
+        let tagIDs: [Int]?
 
         var displayTitle: String { title.japanese ?? title.english ?? title.pretty ?? "\(id)" }
         var englishTitle: String { title.english ?? title.pretty ?? "\(id)" }
@@ -69,6 +71,15 @@ nonisolated enum NhentaiClient {
                 tags = nil
             }
 
+            // v2 search: tag_ids (cache round-trip uses "tagIDs"); full galleries: derive from tags
+            if let ids = try? c.decodeIfPresent([Int].self, forKey: .tag_ids) {
+                tagIDs = ids
+            } else if let ids = try? c.decodeIfPresent([Int].self, forKey: .tagIDs) {
+                tagIDs = ids
+            } else {
+                tagIDs = tags?.map(\.id)
+            }
+
             // v2 search: thumbnail (文字列パス)
             if let thumbStr = try? c.decodeIfPresent(String.self, forKey: .thumbnail) {
                 thumbnailPath = thumbStr
@@ -79,12 +90,12 @@ nonisolated enum NhentaiClient {
 
         private enum DecodingKeys: String, CodingKey {
             case id, media_id, title, images, num_pages, tags
-            case english_title, japanese_title, tag_ids
+            case english_title, japanese_title, tag_ids, tagIDs
             case pages, cover, thumbnail
         }
 
         private enum EncodingKeys: String, CodingKey {
-            case id, media_id, title, images, num_pages, tags, thumbnailPath
+            case id, media_id, title, images, num_pages, tags, thumbnailPath, tagIDs
         }
 
         func encode(to encoder: Encoder) throws {
@@ -96,13 +107,15 @@ nonisolated enum NhentaiClient {
             try c.encode(num_pages, forKey: .num_pages)
             try c.encodeIfPresent(tags, forKey: .tags)
             try c.encodeIfPresent(thumbnailPath, forKey: .thumbnailPath)
+            try c.encodeIfPresent(tagIDs, forKey: .tagIDs)
         }
 
         // 手動init
-        init(id: Int, media_id: String, title: NhTitle, images: NhImages?, num_pages: Int, tags: [NhTag]?, thumbnailPath: String? = nil) {
+        init(id: Int, media_id: String, title: NhTitle, images: NhImages?, num_pages: Int, tags: [NhTag]?, thumbnailPath: String? = nil, tagIDs: [Int]? = nil) {
             self.id = id; self.media_id = media_id; self.title = title
             self.images = images; self.num_pages = num_pages; self.tags = tags
             self.thumbnailPath = thumbnailPath
+            self.tagIDs = tagIDs ?? tags?.map(\.id)
         }
     }
 
@@ -251,6 +264,7 @@ nonisolated enum NhentaiClient {
         let gallery = try JSONDecoder().decode(NhGallery.self, from: data)
         // id パース失敗 (フォールバック 0) は CDN 解決不能 + DL ディレクトリ衝突源なので弾く
         guard gallery.id > 0 else { throw URLError(.cannotParseResponse) }
+        AIContentFilter.learn(from: gallery)
         return gallery
     }
 
@@ -416,6 +430,19 @@ nonisolated enum NhentaiClient {
     }
 
     /// カバーURL（v2 path対応）
+    /// Cover URL used by the list/favorites cards (NhentaiCardView / NhentaiCoverView).
+    /// It is also the ImageCache key, so the lock screen / wallpaper can reuse cached covers.
+    static func cardCoverURL(for gallery: NhGallery) -> URL? {
+        if let thumbPath = gallery.thumbnailPath,
+           let thumbURL = URL(string: "https://t.nhentai.net/" + (thumbPath.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? thumbPath)) {
+            return thumbURL
+        }
+        if let cover = gallery.images?.cover {
+            return coverURL(mediaId: gallery.media_id, ext: cover.ext, path: cover.path)
+        }
+        return nil
+    }
+
     static func coverURL(mediaId: String, ext: String, path: String? = nil) -> URL {
         if let path, let url = safeCDNURL(host: "t", path: path) {
             return url
