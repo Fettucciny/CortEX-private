@@ -1,0 +1,95 @@
+name: Build unsigned IPA
+
+# Builds an unsigned .ipa for sideloading with AltStore / Sideloadly
+# (they re-sign it with your own Apple ID on install).
+#
+# - Manual run (Actions tab -> Run workflow) or push to main: IPA is uploaded as a workflow artifact.
+# - Push a tag like `my-v1`: IPA is also attached to a GitHub Release, so you can
+#   download it straight from Safari on the iPhone and "Share -> AltStore".
+
+on:
+  workflow_dispatch:
+    inputs:
+      strip_extensions:
+        description: "Remove the Live Activity widget extension (saves an App ID on free Apple accounts)"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    tags: ["*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build (no code signing)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project EhViewer.xcodeproj \
+            -scheme EhViewer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/EhViewer.app
+
+      - name: Package IPA
+        run: |
+          APP=build/Build/Products/Release-iphoneos/EhViewer.app
+          if [ "${{ inputs.strip_extensions }}" = "true" ]; then
+            rm -rf "$APP/PlugIns"
+          fi
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          echo "IPA_NAME=CortEX-${GITHUB_REF_NAME//\//-}-$SHORT_SHA-unsigned.ipa" >> "$GITHUB_ENV"
+          (cd out && zip -qry "../CortEX-unsigned.ipa" Payload)
+          mv CortEX-unsigned.ipa "$(grep IPA_NAME "$GITHUB_ENV" | cut -d= -f2)"
+          ls -lh *.ipa
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.IPA_NAME }}
+          path: ${{ env.IPA_NAME }}
+          if-no-files-found: error
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$IPA_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME (unsigned, for AltStore)" \
+            --notes "Unsigned build of $(git rev-parse --short HEAD). Install with AltStore / Sideloadly." \
+            || gh release upload "$GITHUB_REF_NAME" "$IPA_NAME" --repo "$GITHUB_REPOSITORY" --clobber
