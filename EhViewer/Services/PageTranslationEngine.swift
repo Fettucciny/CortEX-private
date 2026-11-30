@@ -964,10 +964,12 @@ nonisolated enum PageTranslationRenderer {
 
     /// Sound effects drawn on the art (not in a bubble): big lettering, or a few kana only. Left as they are.
     private static func isSoundEffect(_ g: TextGroup, typicalSize: CGFloat) -> Bool {
-        if typicalSize > 0, g.charSize > typicalSize * 1.6 { return true }
         // trailing-off dots: a voice ("ヘルタぁ…", "あっ…") in a bubble too faint to detect
         if g.text.contains(where: { $0 == "…" || $0 == "⋯" || $0 == "‥" }) { return false }
         let letters = g.text.filter { !$0.isPunctuation && !$0.isSymbol && !$0.isWhitespace }
+        // sound effects are kana; big lettering with kanji is shouted dialogue ("ヘルタ！出すよ!!")
+        let kanaOnly = letters.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
+        if typicalSize > 0, g.charSize > typicalSize * 1.6 { return kanaOnly }
         guard letters.count <= 4 else { return false }
         // hiragana / katakana / prolonged sound mark only, no kanji
         return letters.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
