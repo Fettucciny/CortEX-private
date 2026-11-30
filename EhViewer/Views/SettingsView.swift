@@ -85,10 +85,10 @@ struct SettingsView: View {
             return
         }
         if info.isNewer {
-            updateResultMessage = "New version \(info.tag) is available.\nCurrent: \(AppVersion.releaseTag)"
+            updateResultMessage = "Cort:EX \(info.tag) is available in SideStore (My Apps → Update).\nInstalled: \(AppVersion.installed)"
             updateResultURL = info.url
         } else {
-            updateResultMessage = "Up to date (\(AppVersion.releaseTag))"
+            updateResultMessage = "Up to date (\(AppVersion.installed))"
             updateResultURL = nil
         }
         showUpdateResult = true
@@ -207,7 +207,7 @@ struct SettingsView: View {
                     .disabled(isCheckingUpdate)
                     .alert("Updates", isPresented: $showUpdateResult) {
                         if let url = updateResultURL {
-                            Button("Open release") { UpdateChecker.open(url) }
+                            Button("Open SideStore") { UpdateChecker.open(url) }
                         }
                         Button("OK", role: .cancel) {}
                     } message: {
