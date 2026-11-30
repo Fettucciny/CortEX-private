@@ -257,9 +257,84 @@ nonisolated enum PageOCR {
         return (out, size)
     }
 
+    /// Vision sometimes draws one box around two or three neighbouring columns, or a box that takes in
+    /// a sliver of the next column. The box is cut at the blank gaps of its ink; slivers are dropped.
+    private static func splitColumn(_ col: CGRect, in cg: CGImage, typicalWidth: CGFloat) -> [CGRect] {
+        let r = col.integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard r.width >= 12, r.height >= 12, let crop = cg.cropping(to: r) else { return [col] }
+        let w = Int(r.width), h = Int(r.height)
+        var px = [UInt8](repeating: 255, count: w * h)
+        let ok = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return [col] }
+        var hist = [Int](repeating: 0, count: 256)
+        for v in px { hist[Int(v)] += 1 }
+        func percentile(_ q: Double) -> Int {
+            let target = Int(Double(px.count) * q)
+            var acc = 0
+            for v in 0..<256 { acc += hist[v]; if acc > target { return v } }
+            return 255
+        }
+        let paper = percentile(0.85), darkest = percentile(0.02)
+        guard paper - darkest >= 40 else { return [col] }
+        let inkBelow = UInt8(darkest + (paper - darkest) / 2)
+        var colInk = [Int](repeating: 0, count: w)
+        for y in 0..<h {
+            let row = y * w
+            for x in 0..<w where px[row + x] < inkBelow { colInk[x] += 1 }
+        }
+        let minInk = max(1, h / 100)
+        var spans: [(Int, Int)] = []
+        var start = -1
+        for x in 0..<w {
+            if colInk[x] >= minInk {
+                if start < 0 { start = x }
+            } else if start >= 0 {
+                spans.append((start, x)); start = -1
+            }
+        }
+        if start >= 0 { spans.append((start, w)) }
+        guard let widest0 = spans.map({ $0.1 - $0.0 }).max(), widest0 >= 3 else { return [col] }
+        // gaps narrower than a stroke belong to one column
+        let gapMin = max(2, Int(Double(widest0) * 0.12))
+        var merged: [(Int, Int)] = []
+        for s in spans {
+            if let last = merged.last, s.0 - last.1 < gapMin { merged[merged.count - 1].1 = s.1 } else { merged.append(s) }
+        }
+        let widest = merged.map { $0.1 - $0.0 }.max() ?? widest0
+        // furigana (about half as wide) stays as its own column; slivers and specks go
+        let parts = merged.filter { Double($0.1 - $0.0) >= Double(widest) * 0.3 }
+        guard let first = parts.first, let last = parts.last else { return [col] }
+        if last.1 - first.0 >= w - 2 && (parts.count == 1 || col.width < typicalWidth * 1.6) { return [col] }
+        // about one column wide: gaps are inside the glyphs (い, ハ), only the slivers at the sides go
+        if parts.count == 1 || col.width < typicalWidth * 1.6 {
+            let pad = CGFloat(widest) * 0.08
+            let x0 = max(0, CGFloat(first.0) - pad), x1 = min(CGFloat(w), CGFloat(last.1) + pad)
+            return [CGRect(x: r.minX + x0, y: r.minY, width: x1 - x0, height: r.height)]
+        }
+        var out: [CGRect] = []
+        for (n, p) in parts.enumerated() {
+            let pw = CGFloat(p.1 - p.0)
+            let leftRoom = n > 0 ? CGFloat(p.0 - parts[n - 1].1) / 2 : CGFloat(p.0)
+            let rightRoom = n + 1 < parts.count ? CGFloat(parts[n + 1].0 - p.1) / 2 : CGFloat(w - p.1)
+            let x0 = CGFloat(p.0) - min(pw * 0.08, leftRoom), x1 = CGFloat(p.1) + min(pw * 0.08, rightRoom)
+            out.append(CGRect(x: r.minX + x0, y: r.minY, width: x1 - x0, height: r.height))
+        }
+        return out
+    }
+
     /// Reads vertical columns with their characters upright: each column's cells are laid side by side
     /// as one horizontal line on a blank canvas, and a batch of lines is read in one Vision pass.
-    static func readColumns(_ cols: [CGRect], cgImage: CGImage, languages: [String]) -> [OCRLine] {
+    static func readColumns(_ boxes: [CGRect], cgImage: CGImage, languages: [String]) -> [OCRLine] {
+        // most boxes hold one column: their median width is about one column
+        let widths = boxes.map(\.width).sorted()
+        let typical = widths.isEmpty ? 0 : widths[widths.count / 2]
+        let cols = boxes.flatMap { splitColumn($0, in: cgImage, typicalWidth: typical) }
         var out: [OCRLine] = []
         var i = 0
         while i < cols.count {
@@ -391,17 +466,24 @@ nonisolated enum PageOCR {
             }
         }
         if start >= 0 { spans.append((start, w)) }
+        // The group's character size can be far off (a box around several columns read as one), so it's
+        // measured again from the ink: the wider columns' width.
+        func upperWidth(_ list: [(Int, Int)]) -> CGFloat? {
+            let widths = list.map { $0.1 - $0.0 }.filter { $0 >= 3 }.sorted()
+            return widths.count >= 2 ? CGFloat(widths[widths.count * 3 / 4]) : nil
+        }
         // hairline gaps inside a column; then two narrow pieces of one column (川, 小…)
-        let tiny = max(1, Int(charSize * 0.08))
+        let tiny = max(1, Int(min(charSize, upperWidth(spans) ?? charSize) * 0.08))
         var merged: [(Int, Int)] = []
         for s in spans {
             if let last = merged.last, s.0 - last.1 <= tiny { merged[merged.count - 1].1 = s.1 } else { merged.append(s) }
         }
+        let cs = upperWidth(merged) ?? charSize
         var joined: [(Int, Int)] = []
         for s in merged {
             if let last = joined.last,
-               CGFloat(last.1 - last.0) < charSize * 0.62, CGFloat(s.1 - s.0) < charSize * 0.62,
-               CGFloat(s.1 - last.0) <= charSize * 1.3 {
+               CGFloat(last.1 - last.0) < cs * 0.62, CGFloat(s.1 - s.0) < cs * 0.62,
+               CGFloat(s.1 - last.0) <= cs * 1.3 {
                 joined[joined.count - 1].1 = s.1
             } else {
                 joined.append(s)
@@ -411,9 +493,9 @@ nonisolated enum PageOCR {
         var out: [CGRect] = []
         for s in joined {
             let width = CGFloat(s.1 - s.0)
-            guard width >= charSize * 0.3 else { continue }
+            guard width >= cs * 0.3 else { continue }
             // two touching columns: split evenly
-            let k = width > charSize * 1.8 ? max(2, Int((width / charSize).rounded())) : 1
+            let k = width > cs * 1.8 ? max(2, Int((width / cs).rounded())) : 1
             for j in 0..<k {
                 let x0 = s.0 + Int(width * CGFloat(j) / CGFloat(k)), x1 = s.0 + Int(width * CGFloat(j + 1) / CGFloat(k))
                 var top = -1, bottom = -1
@@ -423,7 +505,7 @@ nonisolated enum PageOCR {
                     for x in x0..<x1 where px[row + x] < inkBelow { any = true; break }
                     if any { if top < 0 { top = y }; bottom = y }
                 }
-                guard top >= 0, CGFloat(bottom - top) >= charSize * 0.6 else { continue }
+                guard top >= 0, CGFloat(bottom - top) >= cs * 0.6 else { continue }
                 let rect = CGRect(x: r.minX + CGFloat(x0) - 1, y: r.minY + CGFloat(top) - 1,
                                   width: CGFloat(x1 - x0) + 2, height: CGFloat(bottom - top) + 3)
                 out.append(rect.insetBy(dx: -rect.width * 0.08, dy: -rect.width * 0.08))
@@ -527,7 +609,7 @@ nonisolated enum PageOCR {
                         : $0.rect.midY < $1.rect.midY
                 }
             var text = ordered.map(\.text).joined(separator: noSpaces ? "" : " ")
-            if vertical && (source.hasPrefix("ja") || source.hasPrefix("zh")) { text = cleanVertical(text) }
+            if vertical && (source.hasPrefix("ja") || source.hasPrefix("zh")) { text = cleanVertical(text, japanese: source.hasPrefix("ja")) }
             let rect = members.dropFirst().reduce(members[0].rect) { $0.union($1.rect) }
             let charSize = members.map(\.charSize).sorted()[members.count / 2]
             let conf = members.map(\.confidence).reduce(0, +) / Float(members.count)
@@ -540,7 +622,17 @@ nonisolated enum PageOCR {
     /// Vertical Japanese / Chinese read column by column: Latin letters and digits there are misread
     /// marks (dots, bars, stray strokes), ASCII punctuation becomes its full-width form, and runs of
     /// dots read from a vertical "…" become "…" again.
-    static func cleanVertical(_ text: String) -> String {
+    static func cleanVertical(_ text: String, japanese: Bool) -> String {
+        var text = text
+        // Japanese uses 、 not ，/； — those are furigana or stroke ends read as marks ("長；夜，月");
+        // ¥ < > • are misread strokes
+        let junk: Set<Character> = japanese ? ["，", ",", "；", ";", "¥", "＜", "＞", "<", ">", "•"] : ["¥", "<", ">", "•"]
+        text.removeAll { junk.contains($0) }
+        // a bracket without its partner is a misread stroke
+        for (open, close) in [("「", "」"), ("『", "』"), ("【", "】"), ("［", "］"), ("（", "）")] as [(Character, Character)] {
+            let o = text.filter { $0 == open }.count, c = text.filter { $0 == close }.count
+            if o == 0 || c == 0 { text.removeAll { $0 == open || $0 == close } }
+        }
         let dotLike: Set<Character> = [".", "·", ":", "：", "・", "‥", "…", "⋯", "︙", "｡", "。"]
         func isKana(_ c: Character) -> Bool {
             c.unicodeScalars.first.map { (0x3040...0x30FF).contains($0.value) } ?? false
@@ -552,7 +644,7 @@ nonisolated enum PageOCR {
             case "!": kept.append("！")
             case "?": kept.append("？")
             case ",": kept.append("、")
-            case "-", "|", "_":
+            case "-", "|", "_", "－":
                 // a vertical "ー" after kana, otherwise a stray stroke
                 if kept.last.map(isKana) == true { kept.append("ー") }
             case "/", "\\", "'", "\"", "`", "^", "*": continue
@@ -927,7 +1019,16 @@ nonisolated enum PageTranslationRenderer {
     private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, original: CGImage, pixels: PagePixels?,
                              typicalSize: CGFloat, cjkTarget: Bool) {
         var shape = textShape(for: g, pixels: pixels, page: page)
-        if shape.bubble == nil && isSoundEffect(g, typicalSize: typicalSize) {
+        // a few bare kana on a "bubble" that isn't white (skin, clothes): a sound effect drawn on the art
+        var paperMin: CGFloat = 1
+        do {
+            var r: CGFloat = 1, gr: CGFloat = 1, b: CGFloat = 1
+            shape.paper.getRed(&r, green: &gr, blue: &b, alpha: nil)
+            paperMin = min(r, gr, b)
+        }
+        let bareKana = isSoundEffect(g, typicalSize: 0)
+            && !g.text.contains(where: { "…⋯‥！？!?～~".contains($0) })
+        if (shape.bubble == nil && isSoundEffect(g, typicalSize: typicalSize)) || (bareKana && paperMin < 0.9) {
             LogManager.shared.log("Translation", "left as sound effect: \(g.text)")
             return
         }
