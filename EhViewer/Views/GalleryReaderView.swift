@@ -89,7 +89,8 @@ struct GalleryReaderView: View {
         isSliding = false
     }
 
-    var body: some View {
+    /// First half of the reader body (split so the type checker can handle the modifier chain)
+    private var readerBody: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
@@ -260,6 +261,10 @@ struct GalleryReaderView: View {
             // ehentai online reader でも ImageCache memory を flush (cover cache は維持)
             ImageCache.shared.purgeMemoryCache()
         }
+    }
+
+    var body: some View {
+        readerBody
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.upArrow) {
