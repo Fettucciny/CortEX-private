@@ -287,9 +287,7 @@ struct GalleryReaderView: View {
             return .handled
         }
         .onChange(of: verticalSizeClass) { _, newClass in
-            if newClass == .compact && zoomImage != nil {
-                withAnimation(.easeOut(duration: 0.2)) { zoomImage = nil }
-            }
+            handleVerticalSizeClassChange(newClass)
         }
         .onChange(of: onlineQualityMode) { _, _ in
             viewModel.qualityModeChanged()
@@ -453,6 +451,13 @@ struct GalleryReaderView: View {
     }
 
     // MARK: - 横ページめくりリーダー
+
+    /// Split out of the body's modifier chain (it was too long for the type checker)
+    private func handleVerticalSizeClassChange(_ newClass: UserInterfaceSizeClass?) {
+        if newClass == .compact && zoomImage != nil {
+            withAnimation(.easeOut(duration: 0.2)) { zoomImage = nil }
+        }
+    }
 
     private var horizontalReader: some View {
         PagedReaderView(

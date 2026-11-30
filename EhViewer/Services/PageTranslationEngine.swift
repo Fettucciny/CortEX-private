@@ -1,6 +1,7 @@
 import Foundation
 import Vision
 import NaturalLanguage
+import Combine
 #if canImport(UIKit)
 import UIKit
 #endif
