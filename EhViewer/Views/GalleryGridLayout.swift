@@ -54,7 +54,7 @@ struct GalleryGridCellView: View {
                     CachedImageView(url: gallery.coverURL, host: .exhentai, gid: gallery.gid)
                         .aspectRatio(contentMode: .fill)
                 }
-                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 40)
+                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 22)
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
                     if gallery.pageCount > 0 {
@@ -122,7 +122,7 @@ struct NhentaiGridCellView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 40)
+                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 22)
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
                     if gallery.num_pages > 0 {

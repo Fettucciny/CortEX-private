@@ -439,7 +439,7 @@ struct GalleryListView: View {
             }
         }
         .onChange(of: nhVM.sortMode) {
-            Task { await nhVM.refresh() }
+            Task { await nhVM.switchSort() }
         }
     }
 

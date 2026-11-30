@@ -64,6 +64,8 @@ class NhentaiListViewModel: ObservableObject {
             hasMore = result.num_pages > 1
             currentPage = 1
             scrollResetToken += 1  // 総入れ替え → ScrollList を先頭へ固定
+            firstPageCache[cacheKey(sortMode)] = CachedFirstPage(galleries: galleries, hasMore: hasMore, date: Date())
+            Task { await prefetchSlowSorts() }
         } catch {
             LogManager.shared.log("nhentai", "load failed: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
@@ -152,13 +154,57 @@ class NhentaiListViewModel: ObservableObject {
         Task { await refresh() }
     }
 
+    // MARK: - Per-sort first page cache
+    //
+    // nhentai's "popular today / this week" searches take ~2 s on the server. Page 1 of each sort is
+    // kept for 5 minutes so switching sorts is instant, and the slow sorts are preloaded.
+
+    private struct CachedFirstPage {
+        let galleries: [NhentaiClient.NhGallery]
+        let hasMore: Bool
+        let date: Date
+    }
+    private var firstPageCache: [String: CachedFirstPage] = [:]
+    private var prefetching = false
+
+    private func cacheKey(_ sort: NhSortMode) -> String {
+        "\(sort.rawValue)|\(isSearchActive ? searchText : "")|\(AIContentFilter.isEnabled)|\(NhBlacklist.isEnabled)"
+    }
+
+    /// Sort picker changed: show the cached page 1 right away (re-fetch quietly if older than a minute).
+    func switchSort() async {
+        if let cached = firstPageCache[cacheKey(sortMode)], Date().timeIntervalSince(cached.date) < 300 {
+            galleries = cached.galleries
+            hasMore = cached.hasMore
+            currentPage = 1
+            errorMessage = nil
+            scrollResetToken += 1
+            if Date().timeIntervalSince(cached.date) > 60 { await refresh() }
+            return
+        }
+        await refresh()
+    }
+
+    /// Preload page 1 of the slow popular sorts (not for searches: those vary every time).
+    private func prefetchSlowSorts() async {
+        guard !isSearchActive, !prefetching else { return }
+        prefetching = true
+        defer { prefetching = false }
+        for sort in [NhSortMode.popularToday, .popularWeek] where sort != sortMode {
+            if let c = firstPageCache[cacheKey(sort)], Date().timeIntervalSince(c.date) < 240 { continue }
+            guard let result = try? await fetchPage(1, sortOverride: sort) else { continue }
+            let items = AIContentFilter.filtered(result.result)
+            firstPageCache[cacheKey(sort)] = CachedFirstPage(galleries: items, hasMore: result.num_pages > 1, date: Date())
+        }
+    }
+
     /// Server-side AI exclusion token is used unless nhentai rejected / emptied a query because of it
     /// (then only the client-side filter applies for the rest of the session).
     private var useServerAIExclusion = true
 
     /// Fetch one result page with the current query + sort, applying the AI exclusion token when enabled.
-    private func fetchPage(_ page: Int) async throws -> NhentaiClient.NhSearchResult {
-        let sort = sortMode.apiSort
+    private func fetchPage(_ page: Int, sortOverride: NhSortMode? = nil) async throws -> NhentaiClient.NhSearchResult {
+        let sort = (sortOverride ?? sortMode).apiSort
         guard AIContentFilter.isEnabled && useServerAIExclusion else {
             return try await NhentaiClient.search(query: buildQuery(includeAIExclusion: false), page: page, sort: sort)
         }

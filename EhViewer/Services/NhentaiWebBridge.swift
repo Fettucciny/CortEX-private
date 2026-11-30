@@ -223,8 +223,10 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         var attempt = 0
         while attempt < 3 {
             await throttle(url, authed: header != nil)
+            let t0 = CFAbsoluteTimeGetCurrent()
             let outcome = try await rawRequest(url: url, method: "GET", authorization: header)
-            LogManager.shared.log("nhBridge", "GET \(url.suffix(80)): status=\(outcome.status) size=\(outcome.body.count)\(header == nil ? "" : " [auth]")")
+            let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
+            LogManager.shared.log("nhBridge", "GET \(url.suffix(80)): status=\(outcome.status) size=\(outcome.body.count) \(ms) ms\(header == nil ? "" : " [auth]")")
             if outcome.status == 200, let data = outcome.body.data(using: .utf8) {
                 return data
             }
