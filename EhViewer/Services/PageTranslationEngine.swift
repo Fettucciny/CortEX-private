@@ -284,6 +284,140 @@ nonisolated enum PageOCR {
         return out
     }
 
+    /// Text columns inside `region`, found from the ink itself (gaps between columns), as padded
+    /// page rects like `detectColumns` returns.
+    private static func inkColumns(in shape: PageTranslationRenderer.TextShape, cg: CGImage,
+                                   charSize: CGFloat) -> [CGRect] {
+        guard let region = shape.bubble else { return [] }
+        let r = region.integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard r.width >= 8, r.height >= 8, charSize >= 4, let crop = cg.cropping(to: r) else { return [] }
+        let w = Int(r.width), h = Int(r.height)
+        var px = [UInt8](repeating: 255, count: w * h)
+        let ok = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return [] }
+        // only the bubble's inside counts: the outline and the art around it become blank paper
+        let edge = shape.s * 1.5
+        for y in 0..<h {
+            let row = y * w
+            guard let ext = shape.insideExtent(atY: r.minY + CGFloat(y) + 0.5) else {
+                for x in 0..<w { px[row + x] = 255 }
+                continue
+            }
+            let lx = Int(ext.0 + edge - r.minX), rx = Int(ext.1 - edge - r.minX)
+            for x in 0..<w where x < lx || x >= rx { px[row + x] = 255 }
+        }
+        var hist = [Int](repeating: 0, count: 256)
+        for v in px { hist[Int(v)] += 1 }
+        func percentile(_ q: Double) -> Int {
+            let target = Int(Double(px.count) * q)
+            var acc = 0
+            for v in 0..<256 { acc += hist[v]; if acc > target { return v } }
+            return 255
+        }
+        let paper = percentile(0.7), darkest = percentile(0.01)
+        guard paper - darkest >= 40 else { return [] }
+        let inkBelow = UInt8(darkest + (paper - darkest) / 2)
+
+        var colInk = [Int](repeating: 0, count: w)
+        for y in 0..<h {
+            let row = y * w
+            for x in 0..<w where px[row + x] < inkBelow { colInk[x] += 1 }
+        }
+        let minInk = max(2, h / 200)
+        var spans: [(Int, Int)] = []
+        var start = -1
+        for x in 0..<w {
+            if colInk[x] >= minInk {
+                if start < 0 { start = x }
+            } else if start >= 0 {
+                spans.append((start, x)); start = -1
+            }
+        }
+        if start >= 0 { spans.append((start, w)) }
+        // hairline gaps inside a column; then two narrow pieces of one column (川, 小…)
+        let tiny = max(1, Int(charSize * 0.08))
+        var merged: [(Int, Int)] = []
+        for s in spans {
+            if let last = merged.last, s.0 - last.1 <= tiny { merged[merged.count - 1].1 = s.1 } else { merged.append(s) }
+        }
+        var joined: [(Int, Int)] = []
+        for s in merged {
+            if let last = joined.last,
+               CGFloat(last.1 - last.0) < charSize * 0.62, CGFloat(s.1 - s.0) < charSize * 0.62,
+               CGFloat(s.1 - last.0) <= charSize * 1.3 {
+                joined[joined.count - 1].1 = s.1
+            } else {
+                joined.append(s)
+            }
+        }
+
+        var out: [CGRect] = []
+        for s in joined {
+            let width = CGFloat(s.1 - s.0)
+            guard width >= charSize * 0.3 else { continue }
+            // two touching columns: split evenly
+            let k = width > charSize * 1.8 ? max(2, Int((width / charSize).rounded())) : 1
+            for j in 0..<k {
+                let x0 = s.0 + Int(width * CGFloat(j) / CGFloat(k)), x1 = s.0 + Int(width * CGFloat(j + 1) / CGFloat(k))
+                var top = -1, bottom = -1
+                for y in 0..<h {
+                    let row = y * w
+                    var any = false
+                    for x in x0..<x1 where px[row + x] < inkBelow { any = true; break }
+                    if any { if top < 0 { top = y }; bottom = y }
+                }
+                guard top >= 0, CGFloat(bottom - top) >= charSize * 0.6 else { continue }
+                let rect = CGRect(x: r.minX + CGFloat(x0) - 1, y: r.minY + CGFloat(top) - 1,
+                                  width: CGFloat(x1 - x0) + 2, height: CGFloat(bottom - top) + 3)
+                out.append(rect.insetBy(dx: -rect.width * 0.08, dy: -rect.width * 0.08))
+            }
+        }
+        return out
+    }
+
+    /// Vision often finds only some columns of a vertical bubble. Inside each bubble found around a
+    /// vertical group, the columns are found again from the ink and all of them are read; they replace
+    /// the bubble's original lines when they read at least as much text.
+    static func completeColumns(_ lines: [OCRLine], groups: [TextGroup], cgImage cg: CGImage,
+                                languages: [String]) -> [OCRLine] {
+        guard groups.contains(where: \.isVertical), let pixels = PageTranslationRenderer.PagePixels(cg) else { return lines }
+        let page = CGSize(width: cg.width, height: cg.height)
+        var bubbles: [CGRect] = []
+        var columns: [CGRect] = []
+        for g in groups where g.isVertical {
+            let shape = PageTranslationRenderer.textShape(for: g, pixels: pixels, page: page)
+            guard let bubble = shape.bubble,
+                  !bubbles.contains(where: { overlapRatio($0, bubble) > 0.8 }) else { continue }
+            let cols = inkColumns(in: shape, cg: cg, charSize: g.charSize)
+            guard !cols.isEmpty else { continue }
+            bubbles.append(bubble)
+            columns += cols
+        }
+        guard !columns.isEmpty else { return lines }
+        let read = readColumns(columns, cgImage: cg, languages: languages).filter { $0.confidence >= 0.2 }
+
+        func inside(_ l: OCRLine, _ b: CGRect) -> Bool { b.contains(CGPoint(x: l.rect.midX, y: l.rect.midY)) }
+        var out = lines
+        var replaced = 0
+        for b in bubbles {
+            let fresh = read.filter { inside($0, b) }
+            let old = out.filter { inside($0, b) }
+            let freshCount = fresh.reduce(0) { $0 + $1.text.count }
+            let oldCount = old.reduce(0) { $0 + $1.text.count }
+            guard freshCount > 0, freshCount >= oldCount else { continue }
+            out = out.filter { !inside($0, b) } + fresh
+            replaced += 1
+        }
+        LogManager.shared.log("Translation", "columns re-found in \(bubbles.count) bubbles: \(columns.count) columns, \(read.count) read, \(replaced) bubbles replaced")
+        return out
+    }
+
     /// Both passes merged: vertical columns, read upright, replace overlapping fragments from the
     /// normal pass.
     static func recognizeAll(cgImage: CGImage, languages: [String], source: String) -> [OCRLine] {
@@ -456,6 +590,15 @@ nonisolated enum PageTranslationRenderer {
         var s: CGFloat = 1
         var ox = 0, oy = 0
         var rowL: [Int] = [], rowR: [Int] = [], colT: [Int] = [], colB: [Int] = []
+        /// the bubble's full inside per buffer row (not shrunk by the margin)
+        var insideL: [Int] = [], insideR: [Int] = []
+
+        /// The bubble's inside across the page row at y (page coordinates), nil outside it
+        func insideExtent(atY y: CGFloat) -> (CGFloat, CGFloat)? {
+            let i = Int(y / s) - oy
+            guard i >= 0, i < insideL.count, insideL[i] >= 0 else { return nil }
+            return (CGFloat(insideL[i] + ox) * s, CGFloat(insideR[i] + ox + 1) * s)
+        }
 
         /// Horizontal room for a line between y0 and y1
         func hspan(_ y0: CGFloat, _ y1: CGFloat) -> (CGFloat, CGFloat)? {
@@ -505,7 +648,7 @@ nonisolated enum PageTranslationRenderer {
     }
 
     /// Flood-fills the light paper around the text. A fill that stays enclosed is a speech bubble.
-    private static func textShape(for g: TextGroup, pixels: PagePixels?, page: CGSize) -> TextShape {
+    static func textShape(for g: TextGroup, pixels: PagePixels?, page: CGSize) -> TextShape {
         let fallback = plainShape(for: g, pixels: pixels, page: page)
         guard let p = pixels else { return fallback }
         let s = p.scale
@@ -609,7 +752,8 @@ nonisolated enum PageTranslationRenderer {
             ? UIColor(red: CGFloat(sr / sn) / 255, green: CGFloat(sg / sn) / 255, blue: CGFloat(sb / sn) / 255, alpha: 1)
             : UIColor.white
         return TextShape(rect: usable, bubble: bubble, paper: paper, backing: paper, ink: .black,
-                         s: s, ox: x0, oy: y0, rowL: rowL, rowR: rowR, colT: colT, colB: colB)
+                         s: s, ox: x0, oy: y0, rowL: rowL, rowR: rowR, colT: colT, colB: colB,
+                         insideL: rawL, insideR: rawR)
     }
 
     // MARK: Drawing
@@ -1041,7 +1185,11 @@ final class PageTranslationEngine: ObservableObject {
             let langs = TranslationLanguages.ocrLanguages(source: sourceLang)
             let src = sourceLang
             groups = await Task.detached(priority: .userInitiated) {
-                PageOCR.group(PageOCR.recognizeAll(cgImage: cg, languages: langs, source: src), source: src)
+                let lines = PageOCR.recognizeAll(cgImage: cg, languages: langs, source: src)
+                let first = PageOCR.group(lines, source: src)
+                // columns Vision missed inside the bubbles it found
+                let full = PageOCR.completeColumns(lines, groups: first, cgImage: cg, languages: langs)
+                return PageOCR.group(full, source: src)
             }.value
             #else
             groups = []
