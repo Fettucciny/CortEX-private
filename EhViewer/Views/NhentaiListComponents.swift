@@ -383,6 +383,7 @@ struct NhentaiCardView: View {
                         .onAppear { loadCover() }
                 }
             }
+            .fullColorCorner(FullColorTag.isFullColor(gallery), size: 20)
             .clipShape(RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous))
             .overlay(alignment: .bottomTrailing) {
                 if gallery.num_pages > 0 {
@@ -471,6 +472,7 @@ struct NhentaiCoverView: View {
     @State private var coverImage: PlatformImage?
 
     var body: some View {
+        // (callers add .fullColorCorner on their fixed-size frame: this view overflows when filling)
         Group {
             if let img = coverImage {
                 Image(platformImage: img)

@@ -910,6 +910,10 @@ struct NhentaiReaderView: View {
         let capturedHDR = hdrEnhancement
 
         Task.detached(priority: .userInitiated) {
+            // At most 2 pages are processed at once: preloading ±5 pages used to run up to 11
+            // segmentation / upscaling jobs in parallel, slowing down the page being read.
+            await PageFilterGate.shared.acquire()
+            let t0 = CFAbsoluteTimeGetCurrent()
             var result = capturedRaw
 
             // CoreML 4x超解像
@@ -937,6 +941,9 @@ struct NhentaiReaderView: View {
             }
             #endif
 
+            let ms = Int((CFAbsoluteTimeGetCurrent() - t0) * 1000)
+            await PageFilterGate.shared.release()
+            LogManager.shared.log("nhLoad", "page \(capturedIndex + 1) image processing \(ms) ms (AI upscale=\(capturedUseAI) denoise=\(capturedDenoise) enhance=\(capturedEnhance) hdr=\(capturedHDR))")
             await MainActor.run {
                 images[capturedIndex] = result
             }

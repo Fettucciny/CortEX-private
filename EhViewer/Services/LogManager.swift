@@ -204,11 +204,37 @@ extension UIDevice {
 }
 #endif
 
+/// Limits concurrent reader image processing (person segmentation, CoreML upscaling, filters).
+actor PageFilterGate {
+    static let shared = PageFilterGate(limit: 2)
+    private let limit: Int
+    private var running = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) { self.limit = limit }
+
+    func acquire() async {
+        if running < limit {
+            running += 1
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            running = max(0, running - 1)
+        } else {
+            waiters.removeFirst().resume()  // hand the slot over
+        }
+    }
+}
+
 /// Always-on ring buffer of favorites / nhentai login messages, so a failed sync can be inspected
 /// in the app (Favorites → Sync log) without turning on debug logging. No cookie or token values
 /// are logged by those categories, only names, lengths and HTTP statuses.
 nonisolated enum SyncDiagnostics {
-    private static let categories: Set<String> = ["nhFav", "nhBridge", "nhAuth", "BioAuth", "ForYou"]
+    private static let categories: Set<String> = ["nhFav", "nhBridge", "nhAuth", "BioAuth", "ForYou", "nhLoad"]
     private static let lock = NSLock()
     nonisolated(unsafe) private static var lines: [String] = []
     private static let maxLines = 400
