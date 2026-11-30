@@ -264,43 +264,51 @@ nonisolated enum PageTranslationRenderer {
         }
         ctx.fillPath()
 
-        // 2. layout area = the original text block, in the original orientation
-        let area = g.rect.insetBy(dx: -pad, dy: -pad)
-        let vertical = g.isVertical
-        let along = vertical ? area.height : area.width       // line length
-        let across = vertical ? area.width : area.height      // room for stacked lines
-
-        // 3. font: about the original character size, shrunk to fit, never below a readable floor
+        // 2. layout area = the original text block. Letters stay upright in every case: vertical
+        //    Japanese / Chinese keep their characters upright too, so tall blocks get English wrapped
+        //    narrowly top-to-bottom (as scanlations do) instead of rotated text.
+        var area = g.rect.insetBy(dx: -pad, dy: -pad)
         let minFont = max(9, page.width / 90)
         let start = max(minFont, min(g.charSize * 0.9, page.width / 18))
+
+        /// Widest single word at a font size (a line can't be narrower than this without splitting it)
+        func longestWord(_ f: CGFloat) -> CGFloat {
+            let font = UIFont.systemFont(ofSize: f, weight: .semibold)
+            return g.translated.split(whereSeparator: { $0 == " " || $0 == "\n" })
+                .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }
+                .max() ?? 0
+        }
+        func fits(_ f: CGFloat) -> Bool {
+            longestWord(f) <= area.width && layout(g.translated, font: f, width: area.width).height <= area.height
+        }
+
+        // 3. font: about the original character size, shrunk to fit, never below a readable floor
         var font = start
-        var lay = layout(g.translated, font: font, width: along)
-        if lay.height > across {
+        if !fits(font) {
             var lo = minFont, hi = start
             while hi - lo > 0.5 {
                 let mid = (lo + hi) / 2
-                if layout(g.translated, font: mid, width: along).height <= across { lo = mid } else { hi = mid }
+                if fits(mid) { lo = mid } else { hi = mid }
             }
             font = lo
-            lay = layout(g.translated, font: font, width: along)
         }
-        // still too much text at the floor: let it run past the block (down / to the left), capped
-        let stack = min(lay.height, max(across, along * 2.2))
-        let overflow = lay.height > across
+        // a word still wider than the block at the floor: widen the block around its centre
+        let need = longestWord(font) * 1.04
+        if need > area.width {
+            let w = min(need, page.width * 0.5)
+            area = CGRect(x: area.midX - w / 2, y: area.minY, width: w, height: area.height)
+            area.origin.x = min(max(0, area.origin.x), page.width - area.width)
+        }
+        let lay = layout(g.translated, font: font, width: area.width)
+        // still too much text at the floor: let it run past the block downward, capped
+        let stack = min(lay.height, max(area.height, area.width * 2.2))
+        let overflow = lay.height > area.height
 
-        // 4. text space -> page transform
+        // 4. text space -> page (upright; centred vertically unless it overflows)
         ctx.saveGState()
-        if vertical {
-            // rotate 90° clockwise: lines run downward, stacked right-to-left like Japanese columns
-            var x = overflow ? area.maxX : area.maxX - (across - stack) / 2
-            x = min(max(x, stack), page.width)
-            ctx.translateBy(x: x, y: area.minY)
-            ctx.rotate(by: .pi / 2)
-        } else {
-            var y = overflow ? area.minY : area.minY + (across - stack) / 2
-            y = min(max(0, y), page.height - stack)
-            ctx.translateBy(x: area.minX, y: y)
-        }
+        var y = overflow ? area.minY : area.minY + (area.height - stack) / 2
+        y = min(max(0, y), page.height - stack)
+        ctx.translateBy(x: area.minX, y: y)
 
         // 5. white backing behind each written line, then the text
         let back = font * 0.15
