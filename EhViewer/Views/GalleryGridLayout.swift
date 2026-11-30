@@ -155,17 +155,11 @@ struct NhentaiGridCellView: View {
 
     private func loadCoverIfNeeded() {
         guard coverImage == nil else { return }
-        let url: URL
-        if let thumbPath = gallery.thumbnailPath {
-            url = URL(string: "https://t.nhentai.net/\(thumbPath)")!
-        } else if let cover = gallery.images?.cover {
-            url = NhentaiClient.coverURL(mediaId: gallery.media_id, ext: cover.ext, path: cover.path)
-        } else {
-            return
-        }
+        // same address + fallback as the other nhentai cover views (was a force-unwrapped URL)
+        guard let url = NhentaiClient.cardCoverURL(for: gallery) else { return }
 
         if let cached = ImageCache.shared.image(for: url) {
-            coverImage = cached
+            coverImage = CoverTrimmer.trimmed(cached)
             return
         }
 
@@ -173,6 +167,7 @@ struct NhentaiGridCellView: View {
             for attempt in 1...2 {
                 let coverExt = gallery.images?.cover?.ext ?? "jpg"
                 let coverPath = gallery.thumbnailPath ?? gallery.images?.cover?.path
+                    ?? (gallery.media_id.isEmpty ? nil : "galleries/\(gallery.media_id)/thumb.webp")
                 let galleryId = gallery.id
                 let mediaId = gallery.media_id
                 let capturedURL = url
@@ -182,7 +177,7 @@ struct NhentaiGridCellView: View {
                         galleryId: galleryId, mediaId: mediaId,
                         ext: coverExt, path: coverPath
                     ) else { return nil }
-                    return PlatformImage(data: data)
+                    return PlatformImage(data: data).map { CoverTrimmer.trimmed($0) }
                 }.value
 
                 if let img = decoded {

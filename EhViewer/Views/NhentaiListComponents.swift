@@ -426,7 +426,7 @@ struct NhentaiCardView: View {
         guard let url = NhentaiClient.cardCoverURL(for: gallery) else { return }
 
         if let cached = ImageCache.shared.image(for: url) {
-            coverImage = cached
+            coverImage = CoverTrimmer.trimmed(cached)
             return
         }
 
@@ -446,7 +446,7 @@ struct NhentaiCardView: View {
                         galleryId: galleryId, mediaId: mediaId,
                         ext: coverExt, path: coverPath
                     ) else { return nil }
-                    return PlatformImage(data: data)
+                    return PlatformImage(data: data).map { CoverTrimmer.trimmed($0) }
                 }.value
 
                 if let img = decoded {
@@ -492,7 +492,7 @@ struct NhentaiCoverView: View {
         guard let url = NhentaiClient.cardCoverURL(for: gallery) else { return }
 
         if let cached = ImageCache.shared.image(for: url) {
-            coverImage = cached
+            coverImage = CoverTrimmer.trimmed(cached)
             return
         }
 
@@ -509,7 +509,7 @@ struct NhentaiCoverView: View {
                     galleryId: galleryId, mediaId: mediaId,
                     ext: coverExt, path: coverPath
                 ) else { return nil }
-                return PlatformImage(data: data)
+                return PlatformImage(data: data).map { CoverTrimmer.trimmed($0) }
             }.value
 
             if let img = decoded {
