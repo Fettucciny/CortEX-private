@@ -113,6 +113,9 @@ struct GalleryListView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(tabBarHidden ? .hidden : .visible, for: .tabBar)
+            // Show the tab bar again when leaving this tab: a hidden tab bar otherwise stays
+            // hidden on the next tab, whose own (unchanged) "visible" value is never re-applied.
+            .onDisappear { tabBarHidden = false }
             .animation(.smooth(duration: 0.25), value: tabBarHidden)
             #endif
             .navigationDestination(for: Gallery.self) { gallery in

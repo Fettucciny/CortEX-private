@@ -11,6 +11,7 @@ struct FavoritesView: View {
     @State private var nhFavorites: [NhentaiClient.NhGallery] = []
     @State private var isLoadingNh = false
     @State private var nhErrorMessage: String?
+    @State private var showSyncLog = false
     @State private var searchText = ""
     @State private var nhSortOrder: FavoritesSort = .dateDesc
     @State private var tabBarHidden = false
@@ -160,6 +161,9 @@ struct FavoritesView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(tabBarHidden ? .hidden : .visible, for: .tabBar)
+            // Show the tab bar again when leaving this tab: a hidden tab bar otherwise stays
+            // hidden on the next tab, whose own (unchanged) "visible" value is never re-applied.
+            .onDisappear { tabBarHidden = false }
             .animation(.smooth(duration: 0.25), value: tabBarHidden)
             #endif
             .toolbar {
@@ -334,6 +338,13 @@ struct FavoritesView: View {
                             .font(.caption)
                     }
                     .disabled(isLoadingNh)
+
+                    Button {
+                        showSyncLog = true
+                    } label: {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.caption)
+                    }
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 6)
@@ -341,6 +352,19 @@ struct FavoritesView: View {
 
             TipView(FavoritesSyncTip(), arrowEdge: .top)
                 .padding(.horizontal)
+
+            // Sync failed but cached favorites are shown: say so, with the log one tap away
+            if let error = nhErrorMessage, !nhFavorites.isEmpty {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text(error).font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Details") { showSyncLog = true }
+                        .font(.caption.weight(.semibold))
+                }
+                .padding(10)
+                .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal)
+            }
 
             if isLoadingNh && nhFavorites.isEmpty {
                 VStack {
@@ -365,12 +389,23 @@ struct FavoritesView: View {
                                 Label("Sync from Server", systemImage: "arrow.clockwise")
                             }
                             .buttonStyle(.borderedProminent)
+                            Button {
+                                showSyncLog = true
+                            } label: {
+                                Label("Show sync log", systemImage: "doc.text.magnifyingglass")
+                            }
                         }
                     } else {
                         ContentUnavailableView {
                             Label("nhentai Not Logged In", systemImage: "person.crop.circle.badge.exclamationmark")
                         } description: {
                             Text("Please log in to nhentai from Settings")
+                        } actions: {
+                            Button {
+                                showSyncLog = true
+                            } label: {
+                                Label("Show sync log", systemImage: "doc.text.magnifyingglass")
+                            }
                         }
                     }
                     Spacer()
@@ -423,6 +458,9 @@ struct FavoritesView: View {
         }
         .onChange(of: nhFavCache.version) { _, _ in
             loadNhFromCache()
+        }
+        .sheet(isPresented: $showSyncLog) {
+            SyncLogView()
         }
     }
 

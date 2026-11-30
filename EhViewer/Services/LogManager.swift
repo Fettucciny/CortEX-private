@@ -96,6 +96,8 @@ final class LogManager: ObservableObject {
     /// どのスレッドから呼んでも呼び出し元スレッドで実行される (既存契約の明示化)。
     /// @Published logs への反映だけ main へホップ。
     nonisolated func log(_ category: String, _ message: String) {
+        // Favorites / login trace is always kept (shown under Favorites → Sync log), even with debug logging off
+        SyncDiagnostics.record(category, message)
         // 初回ログ時に端末情報 + ビルドタグを先に出力
         if !deviceInfoLogged {
             deviceInfoLogged = true
@@ -201,3 +203,36 @@ extension UIDevice {
     }
 }
 #endif
+
+/// Always-on ring buffer of favorites / nhentai login messages, so a failed sync can be inspected
+/// in the app (Favorites → Sync log) without turning on debug logging. No cookie or token values
+/// are logged by those categories, only names, lengths and HTTP statuses.
+nonisolated enum SyncDiagnostics {
+    private static let categories: Set<String> = ["nhFav", "nhBridge", "nhAuth", "BioAuth"]
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var lines: [String] = []
+    private static let maxLines = 400
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
+    static func record(_ category: String, _ message: String) {
+        guard categories.contains(category) else { return }
+        lock.lock(); defer { lock.unlock() }
+        lines.append("\(formatter.string(from: Date())) [\(category)] \(message)")
+        if lines.count > maxLines { lines.removeFirst(lines.count - maxLines) }
+    }
+
+    static func snapshot() -> String {
+        lock.lock(); defer { lock.unlock() }
+        let header = "Build: \(BuildInfo.tag)"
+        return ([header] + lines).joined(separator: "\n")
+    }
+
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        lines.removeAll()
+    }
+}

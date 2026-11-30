@@ -326,13 +326,60 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         let js = """
         try {
             const r = await fetch('/auth/refresh', {method: 'POST', credentials: 'include'});
-            return r.status;
-        } catch (e) { return 0; }
+            const t = await r.text();
+            let shape = 'len=' + t.length;
+            try { const j = JSON.parse(t); shape = 'keys=' + Object.keys(j).join(','); if (j.error || j.detail) shape += ' error=' + String(j.error || j.detail).slice(0, 120); } catch (e) {}
+            return JSON.stringify({status: r.status, shape: shape});
+        } catch (e) { return JSON.stringify({status: 0, shape: String(e && e.message || e)}); }
         """
         let raw = try? await wv.callAsyncJavaScript(js, arguments: [:], contentWorld: .page)
-        let status = (raw as? Int) ?? ((raw as? NSNumber)?.intValue ?? 0)
-        LogManager.shared.log("nhBridge", "site /auth/refresh: status=\(status)")
+        var status = 0
+        var shape = "no result"
+        if let str = raw as? String, let d = str.data(using: .utf8),
+           let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            status = j["status"] as? Int ?? 0
+            shape = j["shape"] as? String ?? ""
+        }
+        LogManager.shared.log("nhBridge", "site POST /auth/refresh: status=\(status) \(shape)")
         return status >= 200 && status < 300
+    }
+
+    /// Diagnostics for the Favorites sync log: cookie names / domains / expiry / lengths, the page the
+    /// bridge is on, and the access token's expiry. Never logs cookie or token values.
+    private func logAuthState(_ label: String) async {
+        guard let wv = webView else {
+            LogManager.shared.log("nhBridge", "[\(label)] no bridge WebView")
+            return
+        }
+        let cookies = await wv.configuration.websiteDataStore.httpCookieStore.allCookies()
+            .filter { $0.domain.contains("nhentai") }
+        let fmt = ISO8601DateFormatter()
+        let inventory = cookies.map { c -> String in
+            let exp = c.expiresDate.map { fmt.string(from: $0) } ?? "session"
+            return "\(c.name)@\(c.domain)\(c.isHTTPOnly ? " httpOnly" : "") len=\(c.value.count) exp=\(exp)"
+        }.sorted()
+        LogManager.shared.log("nhBridge", "[\(label)] cookies (\(cookies.count)): \(inventory.joined(separator: " | "))")
+        let page = (try? await wv.evaluateJavaScript("location.href + ' | ' + document.title") as? String) ?? "?"
+        let docNames = (try? await wv.evaluateJavaScript("document.cookie.split('; ').map(c => c.split('=')[0]).join(',')") as? String) ?? "?"
+        LogManager.shared.log("nhBridge", "[\(label)] page=\(page.prefix(80)) document.cookie names=\(docNames)")
+        for (i, token) in (await accessTokenCandidates()).enumerated() {
+            LogManager.shared.log("nhBridge", "[\(label)] token #\(i): len=\(token.count) \(Self.jwtExpiryDescription(token))")
+        }
+        LogManager.shared.log("nhBridge", "[\(label)] keychain loggedIn=\(NhentaiCookieManager.isLoggedIn()) hasToken=\(NhentaiCookieManager.hasToken())")
+    }
+
+    /// "JWT exp in 12 min" / "expired 3 h ago" / "not a JWT" (reads only the exp / iat claims)
+    nonisolated static func jwtExpiryDescription(_ token: String) -> String {
+        let parts = token.split(separator: ".")
+        guard parts.count == 3 else { return "not a JWT" }
+        var b64 = String(parts[1]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while b64.count % 4 != 0 { b64 += "=" }
+        guard let data = Data(base64Encoded: b64),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "JWT (unreadable)" }
+        guard let exp = (json["exp"] as? NSNumber)?.doubleValue else { return "JWT without exp" }
+        let diff = exp - Date().timeIntervalSince1970
+        let mins = Int(abs(diff) / 60)
+        return diff > 0 ? "JWT valid for \(mins) min" : "JWT EXPIRED \(mins) min ago"
     }
 
     /// One GET with an explicit Authorization header (nil = cookies only). Returns (status, body).
@@ -375,6 +422,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         guard isReady else { throw URLError(.cannotConnectToHost) }
 
         await pruneDuplicateAuthCookies()
+        await logAuthState("before")
         var last = AuthFetchError(status: 401, detail: "no access_token cookie - not logged in")
         var tried = Set<String>()
 
@@ -392,6 +440,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             }
             LogManager.shared.log("nhBridge", "auth GET [\(label)] \(url.suffix(60)): status=\(outcome.status) size=\(outcome.body.count)")
             if outcome.status == 200, let data = outcome.body.data(using: .utf8) { return data }
+            LogManager.shared.log("nhBridge", "  response: \(outcome.body.prefix(160))")
             last = AuthFetchError(status: outcome.status, detail: String(outcome.body.prefix(200)))
             if outcome.status == 429 { throw last }
             return nil
@@ -414,6 +463,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
 
         // 2) the site's refresh, then retry
         if await siteRefresh() {
+            await logAuthState("after site refresh")
             if let data = try await tryAll("after site refresh") { return data }
         }
 
@@ -431,6 +481,11 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             return data
         }
 
+        // Diagnostics: is the token rejected everywhere, or only by /favorites? (status only, no profile data)
+        if let token = await accessTokenCandidates().first,
+           let probe = try? await rawGet(url: "https://nhentai.net/api/v2/user", authorization: "User \(token)") {
+            LogManager.shared.log("nhBridge", "probe GET /api/v2/user [User #0]: status=\(probe.status)")
+        }
         LogManager.shared.log("nhBridge", "auth GET failed: status=\(last.status) body=\(last.detail)")
         throw last
     }
