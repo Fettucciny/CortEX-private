@@ -114,6 +114,37 @@ class BiometricAuth: ObservableObject {
         }
     }
 
+    /// Turn the biometric lock on only after one successful Face ID check. The first check is
+    /// also what makes iOS show the permission prompt and list the app under Settings → Face ID.
+    func enableWithCheck(_ completion: @escaping @MainActor (_ enabled: Bool, _ message: String?) -> Void) {
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+            let code = (error as? LAError)?.code
+            LogManager.shared.log("BioAuth", "enable: canEvaluatePolicy=false code=\(error?.code ?? 0)")
+            let msg: String
+            switch code {
+            case .biometryNotAvailable?:
+                msg = "Face ID isn't allowed for this app. Turn it on in iOS Settings → Apps → CortEX → Face ID."
+            case .biometryNotEnrolled?:
+                msg = "Face ID isn't set up on this iPhone."
+            default:
+                msg = error?.localizedDescription ?? "Face ID isn't available."
+            }
+            isEnabled = false
+            completion(false, msg)
+            return
+        }
+        context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
+                               localizedReason: "アプリのロックを解除") { success, evalError in
+            let desc = evalError?.localizedDescription
+            Task { @MainActor in
+                self.isEnabled = success
+                completion(success, success ? nil : (desc ?? "Face ID check failed."))
+            }
+        }
+    }
+
     /// Face IDリトライ（PIN画面から戻る時）
     func retryFaceID() {
         faceIDFailCount = 0

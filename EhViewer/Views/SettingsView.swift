@@ -38,6 +38,8 @@ struct SettingsView: View {
     @State private var showReadHistoryClearConfirm = false
     @AppStorage(UDKey.grayOutReadGalleries) private var grayOutReadGalleries = true
     @State private var showPINSetup = false
+    @State private var bioLockOn = false
+    @State private var bioLockMessage: String?
     @State private var isPINChange = false
     @AppStorage(UDKey.useMetalPipeline) private var useMetalPipeline = false
     @AppStorage(UDKey.appTheme) private var appTheme = 0
@@ -355,9 +357,25 @@ struct SettingsView: View {
                 // 8. セキュリティ
                 Section("セキュリティ") {
                     Toggle("生体認証ロック", isOn: Binding(
-                        get: { BiometricAuth.shared.isEnabled },
-                        set: { BiometricAuth.shared.isEnabled = $0 }
+                        get: { bioLockOn },
+                        set: { newValue in
+                            if newValue {
+                                // Ask for Face ID now: registers the permission with iOS and checks it works
+                                BiometricAuth.shared.enableWithCheck { ok, message in
+                                    bioLockOn = ok
+                                    bioLockMessage = message
+                                }
+                            } else {
+                                BiometricAuth.shared.isEnabled = false
+                                bioLockOn = false
+                                bioLockMessage = nil
+                            }
+                        }
                     ))
+                    .onAppear { bioLockOn = BiometricAuth.shared.isEnabled }
+                    if let msg = bioLockMessage {
+                        Text(msg).font(.caption2).foregroundStyle(.orange)
+                    }
                     if PINManager.shared.hasPIN {
                         HStack {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
