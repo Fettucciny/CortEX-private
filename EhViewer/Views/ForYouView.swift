@@ -25,8 +25,9 @@ final class ForYouViewModel: ObservableObject {
             await running.value
             return
         }
-        let task = Task { [weak self] in
-            await self?.performRefresh()
+        let task = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.performRefresh()
         }
         refreshTask = task
         await task.value
