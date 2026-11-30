@@ -11,7 +11,12 @@ class BiometricAuth: ObservableObject {
     @Published var showPINInput = false
     @Published var faceIDFailCount = 0
 
-    private let maxFaceIDAttempts = 1
+    /// Face ID mismatches before switching to PIN (iOS itself already allows 2 tries per prompt)
+    private let maxFaceIDAttempts = 2
+    /// Why biometrics can't be used (shown on the lock screen), nil = available
+    @Published var unavailableReason: String?
+    private var isAuthenticating = false
+    private var retryAfterCancel = 0
 
     var isEnabled: Bool {
         get { UserDefaults.standard.bool(forKey: UDKey.biometricLockEnabled) }
@@ -36,30 +41,68 @@ class BiometricAuth: ObservableObject {
         }
 
         if isEnabled {
+            // One evaluation at a time: a second evaluatePolicy (onAppear + scenePhase .active both
+            // call authenticate on launch) cancels the first, and that cancel used to count as a
+            // failed Face ID attempt → straight to the PIN screen.
+            guard !isAuthenticating else { return }
+
             let context = LAContext()
             context.localizedFallbackTitle = "PINで解除"
 
             var error: NSError?
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
+                let code = (error as? LAError)?.code
+                LogManager.shared.log("BioAuth", "canEvaluatePolicy=false code=\(error?.code ?? 0) \(error?.localizedDescription ?? "")")
+                switch code {
+                case .biometryNotAvailable?:
+                    unavailableReason = "Face ID is off for this app. Turn it on in iOS Settings → Apps → CortEX → Face ID."
+                case .biometryNotEnrolled?:
+                    unavailableReason = "Face ID isn't set up on this iPhone."
+                case .biometryLockout?:
+                    unavailableReason = "Face ID is locked after too many tries. Unlock your iPhone with its passcode first."
+                default:
+                    unavailableReason = error?.localizedDescription
+                }
                 if PINManager.shared.hasPIN {
                     showPINInput = true
                 }
                 authFailed = true
                 return
             }
+            unavailableReason = nil
+            isAuthenticating = true
 
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                localizedReason: "アプリのロックを解除") { success, _ in
+                localizedReason: "アプリのロックを解除") { success, evalError in
+                let laCode = (evalError as? LAError)?.code
                 DispatchQueue.main.async {
+                    self.isAuthenticating = false
                     if success {
                         self.isUnlocked = true
                         self.authFailed = false
                         self.showPINInput = false
                         self.faceIDFailCount = 0
-                    } else {
+                        return
+                    }
+                    LogManager.shared.log("BioAuth", "evaluatePolicy failed code=\(laCode?.rawValue ?? 0)")
+                    switch laCode {
+                    case .systemCancel?, .appCancel?:
+                        // Cancelled by iOS (app switching / launch race), not a wrong face:
+                        // retry once the app is active again instead of falling back to PIN.
+                        self.authFailed = false
+                        if self.retryAfterCancel < 2 {
+                            self.retryAfterCancel += 1
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                if !self.isUnlocked { self.authenticate() }
+                            }
+                        }
+                    case .userCancel?, .userFallback?:
+                        // User chose Cancel / "PINで解除"
+                        self.authFailed = true
+                        if PINManager.shared.hasPIN && laCode == .userFallback { self.showPINInput = true }
+                    default:
                         self.faceIDFailCount += 1
                         self.authFailed = true
-                        // 2回失敗 → 自動でPIN切替
                         if self.faceIDFailCount >= self.maxFaceIDAttempts && PINManager.shared.hasPIN {
                             self.showPINInput = true
                         }
@@ -88,6 +131,7 @@ class BiometricAuth: ObservableObject {
 
     func lock() {
         guard isLockActive else { return }
+        retryAfterCancel = 0
         isUnlocked = false
         authFailed = false
         showPINInput = false

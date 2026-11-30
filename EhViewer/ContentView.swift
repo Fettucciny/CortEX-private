@@ -585,7 +585,12 @@ struct ContentView: View {
                 .foregroundStyle(.white.opacity(0.5))
                 .onAppear { greetingMessage = Self.greeting() }
 
-            if bioAuth.authFailed {
+            if let reason = bioAuth.unavailableReason {
+                Text(reason)
+                    .font(.caption).foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+            } else if bioAuth.authFailed {
                 Text("認証に失敗しました")
                     .font(.caption).foregroundStyle(.red)
             }
@@ -641,6 +646,13 @@ struct ContentView: View {
                     Text("PINが違います（残り\(3 - pinManager.failedAttempts)回）")
                         .font(.caption).foregroundStyle(.red)
                 }
+            }
+
+            if let reason = bioAuth.unavailableReason {
+                Text(reason)
+                    .font(.caption).foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
             }
 
             if bioAuth.isEnabled {
