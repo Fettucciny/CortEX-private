@@ -29,7 +29,7 @@ class AuthViewModel: ObservableObject {
         let trimmedPassHash = passHash.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !trimmedMemberID.isEmpty, !trimmedPassHash.isEmpty else {
-            errorMessage = "IDとパスハッシュを入力してください"
+            errorMessage = "Please enter your ID and pass hash"
             return
         }
 

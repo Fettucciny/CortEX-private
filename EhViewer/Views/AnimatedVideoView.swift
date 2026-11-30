@@ -97,9 +97,9 @@ struct AnimatedVideoView: View {
             case .failed(let msg):
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                    Text("変換失敗").font(.caption).foregroundStyle(.white)
+                    Text("Conversion Failed").font(.caption).foregroundStyle(.white)
                     Text(msg).font(.caption2).foregroundStyle(.gray).lineLimit(2)
-                    Button("再試行") { startConvert() }
+                    Button("Retry") { startConvert() }
                         .buttonStyle(.bordered).tint(.white)
                 }
             }
@@ -122,14 +122,14 @@ struct AnimatedVideoView: View {
             convertTask?.cancel()
             convertTask = nil
         }
-        .confirmationDialog("メニュー", isPresented: $showReconvertDialog, titleVisibility: .visible) {
+        .confirmationDialog("Menu", isPresented: $showReconvertDialog, titleVisibility: .visible) {
             if onToggleControls != nil {
-                Button("ツールバー表示切替") { onToggleControls?() }
+                Button("Toggle Toolbar") { onToggleControls?() }
             }
-            Button("再変換") { reconvert() }
-            Button("キャンセル", role: .cancel) { }
+            Button("Reconvert") { reconvert() }
+            Button("Cancel", role: .cancel) { }
         } message: {
-            Text("再変換またはツールバー表示切替")
+            Text("Reconvert or Toggle Toolbar")
         }
     }
 

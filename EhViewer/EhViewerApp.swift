@@ -157,6 +157,15 @@ struct EhViewerApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        // English build: show the app in English regardless of the device language, and move the
+        // old Japanese translation-target default to English once.
+        let defaults = UserDefaults.standard
+        defaults.set(["en"], forKey: "AppleLanguages")
+        if !defaults.bool(forKey: "englishDefaults.v1") {
+            defaults.set("en", forKey: UDKey.translationLang)
+            defaults.set(true, forKey: "englishDefaults.v1")
+        }
+
         // Phase 2C: BGProcessingTask handler 登録。
         // Apple 仕様で SceneDelegate / AppDelegate lifecycle 完了前に register 必須。
         // Info.plist の BGTaskSchedulerPermittedIdentifiers に同一 id 登録済み前提。

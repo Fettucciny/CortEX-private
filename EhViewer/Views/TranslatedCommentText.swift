@@ -22,7 +22,7 @@ struct TranslatedCommentText: View {
                 Button {
                     showTranslation = true
                 } label: {
-                    Label("翻訳", systemImage: "translate")
+                    Label("Translate", systemImage: "translate")
                         .font(.caption2)
                         .foregroundStyle(.blue)
                 }

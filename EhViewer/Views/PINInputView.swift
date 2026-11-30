@@ -144,20 +144,20 @@ struct PINSetupView: View {
 
                 switch phase {
                 case .enterCurrent:
-                    PINInputView(title: "現在のPINを入力") { pin in
+                    PINInputView(title: "Enter current PIN") { pin in
                         if pinManager.verifyCurrentPIN(pin) {
                             errorMessage = ""
                             phase = .enterNew
                             pinInputID = UUID()
                         } else {
-                            errorMessage = "PINが違います"
+                            errorMessage = "Wrong PIN"
                             pinInputID = UUID()
                         }
                     }
                     .id(pinInputID)
 
                 case .enterNew:
-                    PINInputView(title: isChange ? "新しいPINを入力" : "PINを設定") { pin in
+                    PINInputView(title: isChange ? "Enter new PIN" : "Set PIN") { pin in
                         firstPIN = pin
                         errorMessage = ""
                         phase = .confirm
@@ -166,18 +166,18 @@ struct PINSetupView: View {
                     .id(pinInputID)
 
                 case .confirm:
-                    PINInputView(title: "確認のため再入力") { pin in
+                    PINInputView(title: "Re-enter to confirm") { pin in
                         if pin == firstPIN {
                             if pinManager.setPIN(pin) {
                                 onDone()
                                 dismiss()
                             } else {
-                                errorMessage = "保存に失敗しました"
+                                errorMessage = "Failed to save"
                                 phase = .enterNew
                                 pinInputID = UUID()
                             }
                         } else {
-                            errorMessage = "PINが一致しません"
+                            errorMessage = "PINs don't match"
                             phase = .enterNew
                             firstPIN = ""
                             pinInputID = UUID()
@@ -188,13 +188,13 @@ struct PINSetupView: View {
 
                 Spacer()
             }
-            .navigationTitle(isChange ? "PIN変更" : "PIN設定")
+            .navigationTitle(isChange ? "Change PIN" : "Set PIN")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { dismiss() }
+                    Button("Cancel") { dismiss() }
                 }
             }
             .onAppear {

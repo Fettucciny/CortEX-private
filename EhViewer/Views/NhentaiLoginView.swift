@@ -37,9 +37,9 @@ struct NhentaiLoginView: View {
                     VStack(spacing: 12) {
                         ProgressView()
                             .scaleEffect(1.2)
-                        Text("CDN認証中...")
+                        Text("Verifying CDN...")
                             .font(.headline)
-                        Text("Cloudflareチャレンジを解決しています")
+                        Text("Solving Cloudflare challenge")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         if !statusText.isEmpty {
@@ -59,9 +59,9 @@ struct NhentaiLoginView: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 48))
                             .foregroundStyle(.green)
-                        Text("CDN認証完了")
+                        Text("CDN Verified")
                             .font(.headline)
-                        Text("画像のダウンロードが可能になりました")
+                        Text("Image download is now available")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -76,15 +76,15 @@ struct NhentaiLoginView: View {
                     }
                 }
             }
-            .navigationTitle(cdnPhase != .idle ? "CDN認証" : "nhentaiログイン")
+            .navigationTitle(cdnPhase != .idle ? "CDN Verification" : "nhentai Login")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
                 if loginDetected {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完了") { dismiss() }
+                        Button("Done") { dismiss() }
                             .bold()
                     }
                 }
@@ -127,9 +127,9 @@ struct NhentaiCDNVerifyView: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 48))
                             .foregroundStyle(.green)
-                        Text("CDN認証完了")
+                        Text("CDN Verified")
                             .font(.headline)
-                        Text("画像のダウンロードが可能になりました")
+                        Text("Image download is now available")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -144,11 +144,11 @@ struct NhentaiCDNVerifyView: View {
                     }
                 }
             }
-            .navigationTitle("CDN認証")
+            .navigationTitle("CDN Verification")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
             }
         }
@@ -304,7 +304,7 @@ struct NhentaiWebView: UIViewRepresentable {
             currentCDNIndex = 0
             DispatchQueue.main.async {
                 self.parent.cdnPhase = .verifying
-                self.parent.statusText = "CDNドメインを認証中..."
+                self.parent.statusText = "Verifying CDN domains..."
             }
             loadCurrentCDN(webView: webView)
         }
@@ -317,7 +317,7 @@ struct NhentaiWebView: UIViewRepresentable {
 
             let domain = cdnDomains[currentCDNIndex]
             DispatchQueue.main.async {
-                self.parent.statusText = "\(domain) を認証中..."
+                self.parent.statusText = "Verifying \(domain)..."
             }
             LogManager.shared.log("nhAuth", "CDN verify: loading \(domain)")
 

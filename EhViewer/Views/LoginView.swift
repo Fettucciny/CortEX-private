@@ -20,9 +20,9 @@ struct LoginView: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("E-Hentaiアカウントでログインします。")
+                        Text("Log in with your E-Hentai account.")
                             .font(.subheadline.bold())
-                        Text("ログインなしでもE-Hentaiは閲覧可能です。\nログインするとEXhentai（全作品）が利用できます。")
+                        Text("You can browse E-Hentai without logging in.\nLog in to use EXhentai (all galleries).")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -30,15 +30,15 @@ struct LoginView: View {
 
                 Section {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Cookieの取得方法:")
+                        Text("How to obtain cookies:")
                             .font(.caption.bold())
-                        Text("1. Safariでe-hentai.orgにログイン\n2. 開発者ツールからCookieを確認\n3. ipb_member_id と ipb_pass_hash をコピー\n4. igneous はEXhentai用（任意）")
+                        Text("1. Log in to e-hentai.org in Safari\n2. Check the cookies in the developer tools\n3. Copy ipb_member_id and ipb_pass_hash\n4. igneous is for EXhentai (optional)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                 }
 
-                Section("認証情報") {
+                Section("Credentials") {
                     TextField("ipb_member_id", text: $authVM.memberID)
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
@@ -59,7 +59,7 @@ struct LoginView: View {
                         .textInputAutocapitalization(.never)
                         #endif
                         .autocorrectionDisabled()
-                    Text("EXhentaiに必要。なくてもE-Hentaiは使えます")
+                    Text("Required for EXhentai. E-Hentai works without it")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -72,13 +72,13 @@ struct LoginView: View {
                 }
 
                 Section {
-                    Button("ログイン") {
+                    Button("Login") {
                         authVM.login()
                     }
                     .frame(maxWidth: .infinity)
                     .bold()
 
-                    Button("ログインせずに使う") {
+                    Button("Use Without Login") {
                         dismiss()
                     }
                     .frame(maxWidth: .infinity)
@@ -88,7 +88,7 @@ struct LoginView: View {
                     Button {
                         showWebLogin = true
                     } label: {
-                        Label("ブラウザでログイン", systemImage: "globe")
+                        Label("Login via browser", systemImage: "globe")
                             .frame(maxWidth: .infinity)
                     }
                     .foregroundStyle(.orange)
@@ -96,20 +96,20 @@ struct LoginView: View {
                     Button(role: .destructive) {
                         clearBrowserEhCookies()
                     } label: {
-                        Label(cookieClearStatus ?? "ブラウザの EH cookie をクリア", systemImage: "trash")
+                        Label(cookieClearStatus ?? "Clear EH cookies in the browser", systemImage: "trash")
                             .frame(maxWidth: .infinity)
                             .font(.caption)
                     }
                     #endif
                 }
             }
-            .navigationTitle("ログイン")
+            .navigationTitle("Login")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") {
+                    Button("Cancel") {
                         dismiss()
                     }
                 }
@@ -167,7 +167,7 @@ struct LoginView: View {
                 store.delete(c) { group.leave() }
             }
             group.notify(queue: .main) {
-                cookieClearStatus = "クリア完了 (\(targets.count)件)"
+                cookieClearStatus = "Cleared (\(targets.count))"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                     cookieClearStatus = nil
                 }
@@ -189,18 +189,18 @@ struct LoginHelpView: View {
 
                     GroupBox {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("Cookie取得手順", systemImage: "list.number")
+                            Label("How to Get Cookies", systemImage: "list.number")
                                 .font(.headline)
 
-                            stepRow(1, "Safariで e-hentai.org にアクセスしてログイン")
-                            stepRow(2, "exhentai.org にアクセス（Sad Pandaが出なければOK）")
-                            stepRow(3, "ブラウザの開発者ツールまたはショートカットAppでCookieを取得")
-                            stepRow(4, "以下の値をコピーして入力:")
+                            stepRow(1, "Go to e-hentai.org in Safari and log in")
+                            stepRow(2, "Go to exhentai.org (OK if no Sad Panda)")
+                            stepRow(3, "Get cookies via browser dev tools or Shortcuts app")
+                            stepRow(4, "Copy and enter the following values:")
 
                             VStack(alignment: .leading, spacing: 4) {
-                                cookieItem("ipb_member_id", "数字（ユーザーID）")
-                                cookieItem("ipb_pass_hash", "英数字の長い文字列")
-                                cookieItem("igneous", "EXhentaiに必要。なくてもE-Hentaiは使えます")
+                                cookieItem("ipb_member_id", "number (user ID)")
+                                cookieItem("ipb_pass_hash", "long alphanumeric string")
+                                cookieItem("igneous", "Required for EXhentai. E-Hentai works without it")
                             }
                             .padding(.leading, 28)
                         }
@@ -208,14 +208,14 @@ struct LoginHelpView: View {
 
                     GroupBox {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("簡単な取得方法", systemImage: "star.fill")
+                            Label("Easy Method", systemImage: "star.fill")
                                 .font(.headline)
                                 .foregroundStyle(.orange)
 
-                            Text("iPhoneのSafariでexhentaiにログイン済みの場合:")
+                            Text("If already logged in to exhentai in Safari:")
                                 .font(.subheadline)
 
-                            Text("1. ショートカットAppで新規ショートカット作成\n2. 「Webページでjavascriptを実行」アクションを追加\n3. スクリプト: document.cookie\n4. Safariでexhentaiを開いた状態でショートカットを実行\n5. 表示されたCookieから値をコピー")
+                            Text("1. Create a new shortcut in the Shortcuts app\n2. Add the 'Run JavaScript on Web Page' action\n3. Script: document.cookie\n4. Run the shortcut with exhentai open in Safari\n5. Copy the values from the cookies shown")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -223,31 +223,31 @@ struct LoginHelpView: View {
 
                     GroupBox {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("E-Hentai と EXhentai の違い", systemImage: "info.circle.fill")
+                            Label("Difference between E-Hentai and EXhentai", systemImage: "info.circle.fill")
                                 .font(.headline)
                                 .foregroundStyle(.blue)
 
-                            bulletItem("E-Hentai: ログイン不要。一部タグの作品が除外される")
-                            bulletItem("EXhentai: ログイン必須。全コンテンツ閲覧可能")
-                            bulletItem("それ以外のR18コンテンツはどちらでも閲覧可能")
+                            bulletItem("E-Hentai: no login needed. Some tags are hidden")
+                            bulletItem("EXhentai: login required. All content available")
+                            bulletItem("Other adult content is available on both")
                         }
                     }
 
                     GroupBox {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("注意事項", systemImage: "exclamationmark.triangle.fill")
+                            Label("Notes", systemImage: "exclamationmark.triangle.fill")
                                 .font(.headline)
                                 .foregroundStyle(.red)
 
-                            bulletItem("igneous は EXhentai 専用です。E-Hentaiのみ使う場合は不要")
-                            bulletItem("Cookieは定期的に無効化される場合があります")
-                            bulletItem("VPN使用時はログイン時と同じ国のIPを使用してください")
+                            bulletItem("igneous is only for EXhentai. Not needed if you only use E-Hentai")
+                            bulletItem("Cookies may be invalidated periodically")
+                            bulletItem("When using VPN, use the same country IP as when you logged in")
                         }
                     }
                 }
                 .padding()
             }
-            .navigationTitle("ログイン方法")
+            .navigationTitle("How to Login")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

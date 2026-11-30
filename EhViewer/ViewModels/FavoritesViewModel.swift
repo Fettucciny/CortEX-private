@@ -3,9 +3,9 @@ import Combine
 import SwiftUI
 
 enum FavoritesSort: String, CaseIterable {
-    case dateDesc = "追加日・新しい順"
-    case dateAsc = "追加日・古い順"
-    case title = "タイトル順"
+    case dateDesc = "Date added (newest)"
+    case dateAsc = "Date added (oldest)"
+    case title = "Title"
 }
 
 @MainActor
@@ -326,7 +326,7 @@ class FavoritesViewModel: ObservableObject {
             formatter.locale = Locale.current
             lastUpdatedText = formatter.localizedString(for: date, relativeTo: Date())
         } else {
-            lastUpdatedText = "未取得"
+            lastUpdatedText = "Not fetched"
         }
     }
 }

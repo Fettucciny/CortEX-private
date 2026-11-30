@@ -296,14 +296,14 @@ struct PageCellView: View {
     private var failedView: some View {
         VStack(spacing: 12) {
             Image(systemName: "exclamationmark.triangle").font(.title)
-            Text("ページ \(index + 1) の読み込みに失敗").font(.subheadline)
+            Text("Failed to load page \(index + 1)").font(.subheadline)
             if let reason = holder.failReason {
                 Text(reason).font(.caption2).foregroundStyle(.gray)
             }
             Button {
                 onRetry()
             } label: {
-                Label("再試行", systemImage: "arrow.clockwise")
+                Label("Retry", systemImage: "arrow.clockwise")
                     .padding(.horizontal, 20).padding(.vertical, 10)
             }
             .buttonStyle(.borderedProminent).tint(.blue)
@@ -316,7 +316,7 @@ struct PageCellView: View {
     private var loadingView: some View {
         VStack(spacing: 8) {
             ProgressView().tint(.white)
-            Text("ページ \(index + 1)").font(.caption).foregroundStyle(.gray)
+            Text("Page \(index + 1)").font(.caption).foregroundStyle(.gray)
         }
         .frame(maxWidth: .infinity, maxHeight: isHorizontalMode ? .infinity : nil, alignment: .center)
         .frame(minHeight: placeholderMinHeight)

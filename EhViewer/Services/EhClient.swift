@@ -752,15 +752,15 @@ enum EhError: LocalizedError, Sendable, Equatable {
 
     nonisolated var errorDescription: String? {
         switch self {
-        case .invalidURL: return "無効なURL"
-        case .notLoggedIn: return "ログインが必要です（ExHentaiにはigneousが必要です）"
+        case .invalidURL: return "Invalid URL"
+        case .notLoggedIn: return "Login required (ExHentai needs the igneous cookie)"
         case .banned(let remaining):
             if let remaining {
-                return "アクセスが制限されています（残り \(remaining)）"
+                return "Access restricted (\(remaining) remaining)"
             }
-            return "アクセスが制限されています"
-        case .parseFailed: return "ページの解析に失敗しました"
-        case .galleryRemoved: return "ギャラリーが削除されています"
+            return "Access restricted"
+        case .parseFailed: return "Failed to parse the page"
+        case .galleryRemoved: return "This gallery has been removed"
         }
     }
 }

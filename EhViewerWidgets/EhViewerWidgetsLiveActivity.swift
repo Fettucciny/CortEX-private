@@ -37,11 +37,11 @@ struct EhViewerWidgetsLiveActivity: Widget {
                             .tint(.blue)
 
                         if context.state.isComplete {
-                            Label("完了", systemImage: "checkmark.circle.fill")
+                            Label("Done", systemImage: "checkmark.circle.fill")
                                 .font(.caption2)
                                 .foregroundStyle(.green)
                         } else if context.state.isFailed {
-                            Label("失敗", systemImage: "xmark.circle.fill")
+                            Label("Failed", systemImage: "xmark.circle.fill")
                                 .font(.caption2)
                                 .foregroundStyle(.red)
                         } else {
@@ -86,18 +86,18 @@ struct EhViewerWidgetsLiveActivity: Widget {
                     .tint(context.state.isComplete ? .green : .blue)
 
                 HStack {
-                    Text("\(context.state.currentPage)/\(context.attributes.totalPages)ページ")
+                    Text("\(context.state.currentPage)/\(context.attributes.totalPages) pages")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
 
                     Spacer()
 
                     if context.state.isComplete {
-                        Text("完了")
+                        Text("Done")
                             .font(.caption2)
                             .foregroundStyle(.green)
                     } else if context.state.isFailed {
-                        Text("失敗")
+                        Text("Failed")
                             .font(.caption2)
                             .foregroundStyle(.red)
                     } else {

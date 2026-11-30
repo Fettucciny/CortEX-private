@@ -54,20 +54,20 @@ struct NhentaiDetailView: View {
         .sheet(item: $cortexSearchURL) { url in
             InAppBrowserView(url: url)
         }
-        .alert("サーバー反映に失敗しました", isPresented: $showFavFailedAlert) {
-            Button("Safari で完了") {
+        .alert("Failed to sync to server", isPresented: $showFavFailedAlert) {
+            Button("Complete in Safari") {
                 #if canImport(UIKit)
                 if let url = URL(string: "https://nhentai.net/g/\(favFailedGalleryId)/") {
                     UIApplication.shared.open(url)
                 }
                 #endif
             }
-            Button("設定で再認証") {
+            Button("Re-authenticate in Settings") {
                 NotificationCenter.default.post(name: .navigateToSettingsTab, object: nil)
             }
-            Button("キャンセル", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("ローカルには追加済みです。Safari で手動完了するか、設定から nhentai に再認証してください。")
+            Text("Added locally. Either complete manually in Safari, or re-authenticate to nhentai from Settings.")
         }
         // UI 刷新 Phase 2 (2026-07-03): 全 GroupBox をカード化 + グループ背景 (表層のみ)
         .groupBoxStyle(CardGroupBoxStyle())
@@ -154,7 +154,7 @@ struct NhentaiDetailView: View {
                         }
                     } label: {
                         Label(
-                            isFavorited ? "お気に入り済み" : "お気に入り",
+                            isFavorited ? "Favorited" : "Favorites",
                             systemImage: isFavorited ? "heart.fill" : "heart"
                         )
                         .font(.caption)
@@ -170,38 +170,38 @@ struct NhentaiDetailView: View {
     // MARK: - Info
 
     private var infoSection: some View {
-        GroupBox("情報") {
+        GroupBox("Info") {
             VStack(spacing: 8) {
                 // 言語
                 let languages = gallery.tags?.filter { $0.type == "language" }.map(\.name) ?? []
                 if !languages.isEmpty {
-                    infoRow("言語", value: languages.joined(separator: ", "))
+                    infoRow("Language", value: languages.joined(separator: ", "))
                 }
 
-                infoRow("ページ数", value: "\(gallery.num_pages)")
+                infoRow("Pages", value: "\(gallery.num_pages)")
 
                 // サークル
                 let groups = gallery.tags?.filter { $0.type == "group" }.map(\.name) ?? []
                 if !groups.isEmpty {
-                    infoRow("サークル", value: groups.joined(separator: ", "))
+                    infoRow("Group", value: groups.joined(separator: ", "))
                 }
 
                 // 作家
                 let artists = gallery.tags?.filter { $0.type == "artist" }.map(\.name) ?? []
                 if !artists.isEmpty {
-                    infoRow("作家", value: artists.joined(separator: ", "))
+                    infoRow("Artist", value: artists.joined(separator: ", "))
                 }
 
                 // パロディ
                 let parodies = gallery.tags?.filter { $0.type == "parody" }.map(\.name) ?? []
                 if !parodies.isEmpty {
-                    infoRow("パロディ", value: parodies.joined(separator: ", "))
+                    infoRow("Parody", value: parodies.joined(separator: ", "))
                 }
 
                 // カテゴリ
                 let categories = gallery.tags?.filter { $0.type == "category" }.map(\.name) ?? []
                 if !categories.isEmpty {
-                    infoRow("カテゴリ", value: categories.joined(separator: ", "))
+                    infoRow("Category", value: categories.joined(separator: ", "))
                 }
 
                 infoRow("ID", value: "\(gallery.id)")
@@ -236,7 +236,7 @@ struct NhentaiDetailView: View {
     private func tagsSection(_ tags: [NhentaiClient.NhTag]) -> some View {
         let grouped = Dictionary(grouping: tags, by: \.type)
 
-        GroupBox("タグ") {
+        GroupBox("Tags") {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(grouped.keys.sorted()), id: \.self) { type in
                     VStack(alignment: .leading, spacing: 4) {
@@ -313,7 +313,7 @@ struct NhentaiDetailView: View {
                 HistoryManager.shared.recordNhentai(gallery: gallery, page: 0)
                 readerRequest = NhReaderRequest(page: 0)
             } label: {
-                Label("最初から読む", systemImage: "book.fill")
+                Label("Read from start", systemImage: "book.fill")
                     .frame(maxWidth: .infinity)
                     .padding()
                     .background(.blue.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -331,7 +331,7 @@ struct NhentaiDetailView: View {
         let gid = -gallery.id
 
         if downloadManager.isDownloaded(gid: gid) {
-            Label("ダウンロード済み", systemImage: "checkmark.circle.fill")
+            Label("Downloaded", systemImage: "checkmark.circle.fill")
                 .frame(maxWidth: .infinity)
                 .padding()
                 .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -339,10 +339,10 @@ struct NhentaiDetailView: View {
         } else if let progress = downloadManager.activeDownloads[gid] {
             VStack(spacing: 6) {
                 HStack {
-                    Text("ダウンロード中 \(progress.current)/\(progress.total)")
+                    Text("Downloading \(progress.current)/\(progress.total)")
                         .font(.subheadline).bold()
                     Spacer()
-                    Button("キャンセル") {
+                    Button("Cancel") {
                         downloadManager.cancelDownload(gid: gid)
                     }
                     .font(.caption).foregroundStyle(.red)
@@ -357,7 +357,7 @@ struct NhentaiDetailView: View {
                 downloadManager.startNhentaiDownload(gallery: gallery)
                 NotificationCenter.default.post(name: .navigateToDownloadsTab, object: nil)
             } label: {
-                Label("ダウンロード", systemImage: "arrow.down.circle.fill")
+                Label("Download", systemImage: "arrow.down.circle.fill")
                     .frame(maxWidth: .infinity)
                     .padding()
                     .background(.orange.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -370,7 +370,7 @@ struct NhentaiDetailView: View {
     // MARK: - Thumbnail Grid
 
         private var thumbnailGrid: some View {
-        GroupBox("ページ一覧（\(gallery.num_pages)ページ）") {
+        GroupBox("Pages (\(gallery.num_pages))") {
             LazyVGrid(columns: columns, spacing: 4) {
                 // 全ページ一気に表示（LazyVGridが可視範囲のみインスタンス化するので安全）
                 ForEach(0..<gallery.num_pages, id: \.self) { index in
@@ -730,7 +730,7 @@ struct NhTagSearchResultView: View {
 
                 if galleries.isEmpty && !isLoading {
                     ContentUnavailableView {
-                        Label("結果なし", systemImage: "magnifyingglass")
+                        Label("No results", systemImage: "magnifyingglass")
                     }
                     .padding(.top, 100)
                 }
@@ -772,30 +772,30 @@ struct NhTagSearchResultView: View {
                             .buttonStyle(.plain)
                         }
                         if !selectedLanguages.isEmpty {
-                            Button("クリア") { selectedLanguages.removeAll() }
+                            Button("Clear") { selectedLanguages.removeAll() }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                         }
                     } header: {
-                        Text("表示する言語")
+                        Text("Languages to show")
                     } footer: {
-                        Text("選択した言語のみ表示（未選択なら全言語）。")
+                        Text("Show only the selected languages (none selected = all languages).")
                     }
                 }
-                .navigationTitle("絞り込み")
+                .navigationTitle("Filter")
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("適用") {
+                        Button("Apply") {
                             showFilter = false
                             galleries = []
                             Task { await loadFirst() }
                         }
                     }
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("閉じる") { showFilter = false }
+                        Button("Close") { showFilter = false }
                     }
                 }
             }
@@ -803,7 +803,7 @@ struct NhTagSearchResultView: View {
         }
         .overlay {
             if isLoading && galleries.isEmpty {
-                ProgressView("検索中...")
+                ProgressView("Searching...")
             }
             if let nh = previewGallery {
                 NhentaiPreviewOverlay(

@@ -71,14 +71,14 @@ struct GalleryDetailView: View {
                 }
                 .padding()
             } else if isLoading {
-                ProgressView("読み込み中...")
+                ProgressView("Loading...")
                     .frame(maxWidth: .infinity, minHeight: 300)
             } else if isGalleryRemoved {
                 VStack(spacing: 16) {
                     Image(systemName: "trash.circle.fill")
                         .font(.system(size: 50))
                         .foregroundStyle(.red)
-                    Text("この作品はE-Hentaiから削除されました")
+                    Text("This gallery has been removed from E-Hentai")
                         .font(.headline)
                     HStack(spacing: 6) {
                         Text(gallery.title)
@@ -108,14 +108,14 @@ struct GalleryDetailView: View {
                     Divider().padding(.horizontal, 40)
 
                     if isSearchingNh {
-                        ProgressView("nhentaiを検索中...")
+                        ProgressView("Searching nhentai...")
                     } else if !nhSearchResults.isEmpty {
-                        Text("nhentaiで見つかりました")
+                        Text("Found on nhentai")
                             .font(.subheadline.bold())
                             .foregroundStyle(.orange)
 
                         if isLoadingNhDetail {
-                            ProgressView("読み込み中...")
+                            ProgressView("Loading...")
                                 .padding(.vertical, 8)
                         }
 
@@ -151,7 +151,7 @@ struct GalleryDetailView: View {
                                             .font(.caption)
                                             .lineLimit(2)
                                             .foregroundStyle(.primary)
-                                        Text("\(nh.num_pages) ページ")
+                                        Text("\(nh.num_pages) pages")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }
@@ -167,7 +167,7 @@ struct GalleryDetailView: View {
                         Button {
                             searchNhentai()
                         } label: {
-                            Label("nhentaiで探す", systemImage: "magnifyingglass")
+                            Label("Search on nhentai", systemImage: "magnifyingglass")
                                 .font(.headline)
                                 .padding()
                                 .frame(maxWidth: 260)
@@ -183,7 +183,7 @@ struct GalleryDetailView: View {
                     Button {
                         openNyahentai()
                     } label: {
-                        Label("nyahentai.oneで探す", systemImage: "safari")
+                        Label("Search on nyahentai.one", systemImage: "safari")
                             .font(.headline)
                             .padding()
                             .frame(maxWidth: 280)
@@ -196,7 +196,7 @@ struct GalleryDetailView: View {
                     Button {
                         openHitomi()
                     } label: {
-                        Label("hitomi.laで探す", systemImage: "safari")
+                        Label("Search on hitomi.la", systemImage: "safari")
                             .font(.headline)
                             .padding()
                             .frame(maxWidth: 280)
@@ -208,7 +208,7 @@ struct GalleryDetailView: View {
                 .padding()
             } else if let error = errorMessage {
                 ContentUnavailableView {
-                    Label("エラー", systemImage: "exclamationmark.triangle")
+                    Label("Error", systemImage: "exclamationmark.triangle")
                 } description: {
                     Text(error)
                 }
@@ -332,13 +332,13 @@ struct GalleryDetailView: View {
                         Button {
                             copyToClipboard(detail.gallery.title)
                         } label: {
-                            Label("タイトルをコピー", systemImage: "doc.on.doc")
+                            Label("Copy title", systemImage: "doc.on.doc")
                         }
                         if let jpn = detail.jpnTitle, !jpn.isEmpty {
                             Button {
                                 copyToClipboard(jpn)
                             } label: {
-                                Label("日本語タイトルをコピー", systemImage: "doc.on.doc")
+                                Label("Copy Japanese title", systemImage: "doc.on.doc")
                             }
                         }
                     }
@@ -352,7 +352,7 @@ struct GalleryDetailView: View {
                             Button {
                                 copyToClipboard(jpnTitle)
                             } label: {
-                                Label("コピー", systemImage: "doc.on.doc")
+                                Label("Copy", systemImage: "doc.on.doc")
                             }
                         }
                 }
@@ -379,11 +379,11 @@ struct GalleryDetailView: View {
 
     @ViewBuilder
     private func infoSection(_ detail: GalleryDetail) -> some View {
-        GroupBox("情報") {
+        GroupBox("Info") {
             VStack(spacing: 8) {
                 if let uploader = detail.gallery.uploader, !uploader.isEmpty {
                     HStack {
-                        Text("投稿者").font(.caption).foregroundStyle(.secondary)
+                        Text("Uploader").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         NavigationLink(value: UploaderSearch(uploader: uploader)) {
                             Text(uploader)
@@ -392,11 +392,11 @@ struct GalleryDetailView: View {
                         }
                     }
                 }
-                if let language = detail.language { infoRow("言語", value: language) }
-                infoRow("ページ数", value: "\(detail.gallery.pageCount)")
-                if let fileSize = detail.fileSize { infoRow("ファイルサイズ", value: fileSize) }
-                if !detail.gallery.postedDate.isEmpty { infoRow("投稿日", value: detail.gallery.postedDate) }
-                if let fav = detail.favoritedCount { infoRow("お気に入り数", value: "\(fav)") }
+                if let language = detail.language { infoRow("Language", value: language) }
+                infoRow("Pages", value: "\(detail.gallery.pageCount)")
+                if let fileSize = detail.fileSize { infoRow("File Size", value: fileSize) }
+                if !detail.gallery.postedDate.isEmpty { infoRow("Posted", value: detail.gallery.postedDate) }
+                if let fav = detail.favoritedCount { infoRow("Favorites", value: "\(fav)") }
             }
         }
     }
@@ -428,7 +428,7 @@ struct GalleryDetailView: View {
     }
 
     private func tagsSection(_ detail: GalleryDetail) -> some View {
-        GroupBox("タグ") {
+        GroupBox("Tags") {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(detail.normalizedTags.keys.sorted()), id: \.self) { namespace in
                     VStack(alignment: .leading, spacing: 4) {
@@ -488,7 +488,7 @@ struct GalleryDetailView: View {
 
     @ViewBuilder
     private func commentsSection(_ comments: [GalleryComment]) -> some View {
-        GroupBox("コメント（\(comments.count)）") {
+        GroupBox("Comments (\(comments.count))") {
             VStack(alignment: .leading, spacing: 12) {
                 // 1 件目は常に通常表示
                 if let first = comments.first {
@@ -511,7 +511,7 @@ struct GalleryDetailView: View {
                                     let next = min(commentsVisibleCount + 20, comments.count)
                                     withAnimation(.easeOut(duration: 0.2)) { commentsVisibleCount = next }
                                 } label: {
-                                    Label("さらに読み込む（残り \(comments.count - upperBound) 件）", systemImage: "chevron.down")
+                                    Label("Load more (\(comments.count - upperBound) remaining)", systemImage: "chevron.down")
                                         .font(.caption.bold())
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
@@ -529,7 +529,7 @@ struct GalleryDetailView: View {
                             Button {
                                 withAnimation(.easeOut(duration: 0.25)) { commentsExpanded = false }
                             } label: {
-                                Label("折りたたむ", systemImage: "chevron.up")
+                                Label("Collapse", systemImage: "chevron.up")
                                     .font(.caption.bold())
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
@@ -557,7 +557,7 @@ struct GalleryDetailView: View {
                             Button {
                                 withAnimation(.easeOut(duration: 0.25)) { commentsExpanded = true }
                             } label: {
-                                Text("続きを読む（\(comments.count - 1) 件）")
+                                Text("Read more (\(comments.count - 1) items)")
                                     .font(.caption.bold())
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
@@ -602,7 +602,7 @@ struct GalleryDetailView: View {
         Button {
             readerRequest = ReaderRequest(page: startPage)
         } label: {
-            Label("最初から読む", systemImage: "book.fill")
+            Label("Read from start", systemImage: "book.fill")
                 .frame(maxWidth: .infinity)
                 .padding()
                 .background(.blue.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -619,7 +619,7 @@ struct GalleryDetailView: View {
         let gid = detail.gallery.gid
 
         if dm.isDownloaded(gid: gid) {
-            Label("ダウンロード済み", systemImage: "checkmark.circle.fill")
+            Label("Downloaded", systemImage: "checkmark.circle.fill")
                 .frame(maxWidth: .infinity)
                 .padding()
                 .background(.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -627,11 +627,11 @@ struct GalleryDetailView: View {
         } else if let progress = dm.activeDownloads[gid] {
             VStack(spacing: 6) {
                 HStack {
-                    Text("ダウンロード中 \(progress.current)/\(progress.total)")
+                    Text("Downloading \(progress.current)/\(progress.total)")
                         .font(.subheadline)
                         .bold()
                     Spacer()
-                    Button("キャンセル") {
+                    Button("Cancel") {
                         dm.cancelDownload(gid: gid)
                     }
                     .font(.caption)
@@ -653,24 +653,24 @@ struct GalleryDetailView: View {
                     NotificationCenter.default.post(name: .navigateToDownloadsTab, object: nil)
                 }
             } label: {
-                Label("ダウンロード", systemImage: "arrow.down.circle.fill")
+                Label("Download", systemImage: "arrow.down.circle.fill")
                     .frame(maxWidth: .infinity)
                     .padding()
                     .background(.orange.gradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .foregroundStyle(.white)
                     .bold()
             }
-            .alert("大規模 DL の確認", isPresented: $showLargeDLWarning) {
-                Button("続行") {
+            .alert("Large Download Confirmation", isPresented: $showLargeDLWarning) {
+                Button("Continue") {
                     dm.startDownload(gallery: detail.gallery, host: host)
                     NotificationCenter.default.post(name: .navigateToDownloadsTab, object: nil)
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
                 let screens = (detail.gallery.pageCount + 19) / 20
                 let cooldowns = max(0, (screens - 1) / 50)
                 let minutes = (screens * 2 + cooldowns * 60) / 60
-                Text("この作品は \(detail.gallery.pageCount) ページ (約 \(screens) 画面) です。100 画面超で E-Hentai 側から一時 BAN (約 4 分) を踏む可能性があります。\n\nセーフティモード ON の場合、50 画面毎に 60 秒の cooldown を自動挿入します (推定所要: 約 \(minutes) 分)。\n\nセーフティ OFF にすると cooldown はスキップされますが BAN リスクが上がります。続行しますか？")
+                Text("This gallery has \(detail.gallery.pageCount) pages (about \(screens) screens). Over 100 screens may trigger a temporary E-Hentai ban (about 4 minutes).\n\nWith Safety Mode on, a 60-second cooldown is added every 50 screens (estimated time: about \(minutes) min).\n\nTurning Safety Mode off skips the cooldown but raises the ban risk. Continue?")
             }
         }
     }
@@ -682,7 +682,7 @@ struct GalleryDetailView: View {
 
     @ViewBuilder
     private func thumbnailGrid(_ detail: GalleryDetail) -> some View {
-        GroupBox("ページ一覧（\(detail.gallery.pageCount)ページ）") {
+        GroupBox("Pages (\(detail.gallery.pageCount))") {
             LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(0..<min(visibleThumbCount, detail.gallery.pageCount), id: \.self) { index in
                     thumbnailCell(index: index)
@@ -1231,7 +1231,7 @@ struct InAppBrowserView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("閉じる") { dismiss() }
+                        Button("Close") { dismiss() }
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {

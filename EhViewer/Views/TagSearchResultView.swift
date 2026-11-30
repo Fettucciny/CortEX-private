@@ -54,7 +54,7 @@ struct TagSearchResultView: View {
 
                 if viewModel.galleries.isEmpty && !viewModel.isLoading {
                     ContentUnavailableView {
-                        Label("結果がありません", systemImage: "magnifyingglass")
+                        Label("No results", systemImage: "magnifyingglass")
                     }
                     .padding(.top, 100)
                 }
@@ -78,7 +78,7 @@ struct TagSearchResultView: View {
         .sheet(isPresented: $showFilter) {
             NavigationStack {
                 Form {
-                    Section("最低評価") {
+                    Section("Minimum rating") {
                         HStack(spacing: 8) {
                             ForEach(1...5, id: \.self) { i in
                                 Image(systemName: i <= minRating ? "star.fill" : "star")
@@ -88,7 +88,7 @@ struct TagSearchResultView: View {
                                     .onTapGesture { minRating = (minRating == i ? 0 : i) }
                             }
                             Spacer()
-                            Text(minRating >= 2 ? "★\(minRating) 以上のみ" : "指定なし")
+                            Text(minRating >= 2 ? "★\(minRating) and up only" : "Any")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -110,28 +110,28 @@ struct TagSearchResultView: View {
                             .buttonStyle(.plain)
                         }
                     } header: {
-                        Text("表示する言語")
+                        Text("Languages to show")
                     } footer: {
-                        Text("選択した言語のみ表示（未選択なら全言語）。E-H 仕様上「★2以上」が最小。")
+                        Text("Show only the selected languages (none selected = all languages). E-H's minimum is ★2.")
                     }
                 }
-                .navigationTitle("絞り込み")
+                .navigationTitle("Filter")
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("適用") { applyFilter(); showFilter = false }
+                        Button("Apply") { applyFilter(); showFilter = false }
                     }
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("閉じる") { showFilter = false }
+                        Button("Close") { showFilter = false }
                     }
                 }
             }
         }
         .overlay {
             if viewModel.isLoading && viewModel.galleries.isEmpty {
-                ProgressView("検索中...")
+                ProgressView("Searching...")
             }
             if let g = previewGallery {
                 GalleryPreviewOverlay(

@@ -103,8 +103,8 @@ struct NhentaiScrollList: View {
             // 田中要望 2026-07-03: 一覧の終端に件数フッターを表示
             if !viewModel.hasMore && !viewModel.galleries.isEmpty {
                 Text(viewModel.isSearchActive
-                     ? "\(viewModel.galleries.count) 件見つかりました"
-                     : "全 \(viewModel.galleries.count) 件")
+                     ? "Found \(viewModel.galleries.count)"
+                     : "\(viewModel.galleries.count) total")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 16)
@@ -112,7 +112,7 @@ struct NhentaiScrollList: View {
 
             if viewModel.galleries.isEmpty && !viewModel.isLoading {
                 ContentUnavailableView {
-                    Label("ギャラリーがありません", systemImage: "photo.on.rectangle.angled")
+                    Label("No galleries", systemImage: "photo.on.rectangle.angled")
                 }
                 .padding(.top, 100)
             }
@@ -193,8 +193,8 @@ struct NhentaiScrollList: View {
                 // 田中要望 2026-07-03: 一覧の終端に件数フッターを表示
                 if !viewModel.hasMore && !viewModel.galleries.isEmpty {
                     Text(viewModel.isSearchActive
-                         ? "\(viewModel.galleries.count) 件見つかりました"
-                         : "全 \(viewModel.galleries.count) 件")
+                         ? "Found \(viewModel.galleries.count)"
+                         : "\(viewModel.galleries.count) total")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -203,7 +203,7 @@ struct NhentaiScrollList: View {
 
                 if viewModel.galleries.isEmpty && !viewModel.isLoading {
                     ContentUnavailableView {
-                        Label("ギャラリーがありません", systemImage: "photo.on.rectangle.angled")
+                        Label("No galleries", systemImage: "photo.on.rectangle.angled")
                     }
                     .padding(.top, 100)
                 }
@@ -306,7 +306,7 @@ struct NhentaiPreviewOverlay: View {
                     if !pagesReady {
                         VStack(spacing: 8) {
                             ProgressView()
-                            Text("ページ情報取得中…")
+                            Text("Fetching page info…")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 40)

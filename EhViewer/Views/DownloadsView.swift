@@ -177,9 +177,9 @@ struct DownloadsView: View {
                     autoSavedRow(meta: meta)
                 }
             } header: {
-                Text("自動保存 (\(autoSavedList.count))")
+                Text("Auto-saved (\(autoSavedList.count))")
             } footer: {
-                Text("読んだページが自動保存された作品です。ライブラリに残したい場合は長押しから「正式にダウンロード登録」")
+                Text("Works whose read pages were saved automatically. To keep one in the library, long-press it and choose 'Register as download'.")
             }
         }
     }
@@ -197,19 +197,19 @@ struct DownloadsView: View {
             Button {
                 manager.promoteAutoSavedToDownload(gid: meta.gid)
             } label: {
-                Label("正式にダウンロード登録", systemImage: "arrow.down.circle")
+                Label("Register as download", systemImage: "arrow.down.circle")
             }
             Button(role: .destructive) {
                 manager.deleteDownload(gid: meta.gid)
             } label: {
-                Label("削除", systemImage: "trash")
+                Label("Delete", systemImage: "trash")
             }
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 manager.deleteDownload(gid: meta.gid)
             } label: {
-                Label("削除", systemImage: "trash")
+                Label("Delete", systemImage: "trash")
             }
         }
     }
@@ -219,7 +219,7 @@ struct DownloadsView: View {
             List {
                 // ダウンロード中
                 if !activeList.isEmpty {
-                    Section("ダウンロード中") {
+                    Section("Downloading") {
                         ForEach(activeList, id: \.gid) { item in
                             downloadingRow(gid: item.gid, progress: item.progress)
                                 .contentShape(Rectangle())
@@ -232,13 +232,13 @@ struct DownloadsView: View {
                                     Button {
                                         manager.cancelDownload(gid: item.gid)
                                     } label: {
-                                        Label("ダウンロード中止", systemImage: "stop.circle")
+                                        Label("Stop Download", systemImage: "stop.circle")
                                     }
                                     Button(role: .destructive) {
                                         manager.cancelDownload(gid: item.gid)
                                         manager.deleteDownload(gid: item.gid)
                                     } label: {
-                                        Label("削除", systemImage: "trash")
+                                        Label("Delete", systemImage: "trash")
                                     }
                                 }
                         }
@@ -254,49 +254,49 @@ struct DownloadsView: View {
                                     Button {
                                         previewMeta = meta
                                     } label: {
-                                        Label("プレビュー表示", systemImage: "rectangle.grid.3x2")
+                                        Label("Show Preview", systemImage: "rectangle.grid.3x2")
                                     }
                                     Button {
                                         detailMeta = meta
                                     } label: {
-                                        Label("この作品のページ詳細を見る", systemImage: "doc.text.magnifyingglass")
+                                        Label("View page details for this gallery", systemImage: "doc.text.magnifyingglass")
                                     }
                                     Button {
                                         performExport(meta: meta)
                                     } label: {
-                                        Label("エクスポート", systemImage: "square.and.arrow.up")
+                                        Label("Export", systemImage: "square.and.arrow.up")
                                     }
                                     .disabled(exportPhase != nil)
                                     Button(role: .destructive) {
                                         manager.deleteDownload(gid: meta.gid)
                                     } label: {
-                                        Label("削除", systemImage: "trash")
+                                        Label("Delete", systemImage: "trash")
                                     }
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) {
                                         manager.deleteDownload(gid: meta.gid)
                                     } label: {
-                                        Label("削除", systemImage: "trash")
+                                        Label("Delete", systemImage: "trash")
                                     }
                                 }
                         }
                     } header: {
                         // 田中要望 2026-04-27: 「保存済み」section にソート Menu (全プラットフォーム)
                         HStack {
-                            Text("保存済み (\(completedList.count))")
+                            Text("Saved (\(completedList.count))")
                             Spacer()
                             Menu {
-                                Picker("ソート", selection: Binding(
+                                Picker("Sort", selection: Binding(
                                     get: { completedSortOrder },
                                     set: { completedSortOrderRaw = $0.rawValue }
                                 )) {
-                                    Text("追加日順").tag(ExternalFolderManager.ExternalSortOrder.dateAdded)
-                                    Text("名前昇順").tag(ExternalFolderManager.ExternalSortOrder.nameAsc)
-                                    Text("名前降順").tag(ExternalFolderManager.ExternalSortOrder.nameDesc)
+                                    Text("Date added").tag(ExternalFolderManager.ExternalSortOrder.dateAdded)
+                                    Text("Name (A–Z)").tag(ExternalFolderManager.ExternalSortOrder.nameAsc)
+                                    Text("Name (Z–A)").tag(ExternalFolderManager.ExternalSortOrder.nameDesc)
                                 }
                             } label: {
-                                Label("ソート", systemImage: "arrow.up.arrow.down.circle")
+                                Label("Sort", systemImage: "arrow.up.arrow.down.circle")
                                     .labelStyle(.iconOnly)
                             }
                         }
@@ -310,7 +310,7 @@ struct DownloadsView: View {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.orange)
-                            Text("NAS 未接続: \(externalFolders.disconnectedFolderIDs.count) 件のフォルダにアクセス不可")
+                            Text("NAS not connected: \(externalFolders.disconnectedFolderIDs.count) folder(s) unavailable")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -322,7 +322,7 @@ struct DownloadsView: View {
                         if externalFolders.isWarmingCovers {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
-                                Text("読み込み中... \(externalFolders.warmCoverCurrent) / \(externalFolders.warmCoverTotal)")
+                                Text("Loading... \(externalFolders.warmCoverCurrent) / \(externalFolders.warmCoverTotal)")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -332,19 +332,19 @@ struct DownloadsView: View {
                     } header: {
                         // 田中要望 2026-04-26: ソート Menu (追加日 / 名前 昇降)
                         HStack {
-                            Text("外部参照 (\(visibleSortedExternal.count))")
+                            Text("External (\(visibleSortedExternal.count))")
                             Spacer()
                             Menu {
-                                Picker("ソート", selection: Binding(
+                                Picker("Sort", selection: Binding(
                                     get: { externalFolders.externalSortOrder },
                                     set: { externalFolders.externalSortOrder = $0 }
                                 )) {
-                                    Text("追加日順").tag(ExternalFolderManager.ExternalSortOrder.dateAdded)
-                                    Text("名前昇順").tag(ExternalFolderManager.ExternalSortOrder.nameAsc)
-                                    Text("名前降順").tag(ExternalFolderManager.ExternalSortOrder.nameDesc)
+                                    Text("Date added").tag(ExternalFolderManager.ExternalSortOrder.dateAdded)
+                                    Text("Name (A–Z)").tag(ExternalFolderManager.ExternalSortOrder.nameAsc)
+                                    Text("Name (Z–A)").tag(ExternalFolderManager.ExternalSortOrder.nameDesc)
                                 }
                             } label: {
-                                Label("ソート", systemImage: "arrow.up.arrow.down.circle")
+                                Label("Sort", systemImage: "arrow.up.arrow.down.circle")
                                     .labelStyle(.iconOnly)
                             }
                         }
@@ -361,30 +361,30 @@ struct DownloadsView: View {
                                     Button {
                                         manager.markAsCompleteIgnoringMissing(gid: meta.gid)
                                     } label: {
-                                        Label("強制完了（欠落ページを無視）", systemImage: "checkmark.circle")
+                                        Label("Force Complete (ignore missing pages)", systemImage: "checkmark.circle")
                                     }
                                     Button(role: .destructive) {
                                         manager.deleteDownload(gid: meta.gid)
                                     } label: {
-                                        Label("削除", systemImage: "trash")
+                                        Label("Delete", systemImage: "trash")
                                     }
                                 }
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) {
                                         manager.deleteDownload(gid: meta.gid)
                                     } label: {
-                                        Label("削除", systemImage: "trash")
+                                        Label("Delete", systemImage: "trash")
                                     }
                                 }
                         }
                     } header: {
                         HStack {
-                            Text("未完了")
+                            Text("Incomplete")
                             Spacer()
                             Button {
                                 manager.resumeAllIncomplete()
                             } label: {
-                                Label("すべて再開", systemImage: "arrow.clockwise")
+                                Label("Resume All", systemImage: "arrow.clockwise")
                                     .font(.caption)
                             }
                         }
@@ -398,9 +398,9 @@ struct DownloadsView: View {
 
                 if manager.downloads.isEmpty && manager.activeDownloads.isEmpty {
                     ContentUnavailableView {
-                        Label("保存済みギャラリーがありません", systemImage: "arrow.down.circle")
+                        Label("No saved galleries", systemImage: "arrow.down.circle")
                     } description: {
-                        Text("ギャラリー詳細画面からダウンロードできます")
+                        Text("Download from gallery detail page")
                     }
                 }
             }
@@ -420,8 +420,8 @@ struct DownloadsView: View {
             .refreshable {
                 await externalFolders.rescanAll()
             }
-            .navigationTitle("ライブラリ")
-            .searchable(text: $librarySearchText, prompt: "タイトルで検索")
+            .navigationTitle("Library")
+            .searchable(text: $librarySearchText, prompt: "Search by title")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(tabBarHidden ? .hidden : .visible, for: .tabBar)
@@ -481,11 +481,11 @@ struct DownloadsView: View {
             ) { result in
                 if case .success(let urls) = result, let url = urls.first {
                     // 大容量 ZIP の main thread ブロック回避のため background 実行
-                    importMessage = "インポート中..."
+                    importMessage = "Importing..."
                     Task.detached(priority: .userInitiated) {
                         let ok = GalleryExporter.importFromZip(url: url) != nil
                         await MainActor.run {
-                            importMessage = ok ? "インポート完了" : "インポート失敗"
+                            importMessage = ok ? "Import complete" : "Import failed"
                         }
                     }
                 }
@@ -550,24 +550,24 @@ struct DownloadsView: View {
                 // 新しい transfer が来た or transfer が終わった (nil) → hide フラグ解除
                 if newGid != hiddenTransferGid { hiddenTransferGid = nil }
             }
-            .alert("インポート", isPresented: .constant(importMessage != nil)) {
+            .alert("Import", isPresented: .constant(importMessage != nil)) {
                 Button("OK") { importMessage = nil }
             } message: {
                 Text(importMessage ?? "")
             }
-            .alert("エクスポート失敗", isPresented: .constant(exportError != nil)) {
+            .alert("Export Failed", isPresented: .constant(exportError != nil)) {
                 Button("OK") { exportError = nil }
             } message: {
                 Text(exportError ?? "")
             }
             // SSD 残量不足で DL を開始できなかった時の通知 (DownloadManager.storageAlertMessage)
-            .alert("ストレージ不足", isPresented: .constant(manager.storageAlertMessage != nil)) {
+            .alert("Not enough storage", isPresented: .constant(manager.storageAlertMessage != nil)) {
                 Button("OK") { manager.storageAlertMessage = nil }
             } message: {
                 Text(manager.storageAlertMessage ?? "")
             }
             // Phase E1: 外部参照作品タップ時 (Reader 抽象化未対応で alert)
-            .alert("外部参照", isPresented: .constant(externalUnsupportedAlert != nil)) {
+            .alert("External folder", isPresented: .constant(externalUnsupportedAlert != nil)) {
                 Button("OK") { externalUnsupportedAlert = nil }
             } message: {
                 Text(externalUnsupportedAlert ?? "")
@@ -603,7 +603,7 @@ struct DownloadsView: View {
 
     @ViewBuilder
     private func downloadingRow(gid: Int, progress: DownloadManager.DownloadProgress) -> some View {
-        let title = manager.downloads[gid]?.title ?? String(localized: "ダウンロード中...")
+        let title = manager.downloads[gid]?.title ?? String(localized: "Downloading...")
         // 田中要望 2026-04-28: 同 gid の NAS 転送が走っている間は DL 進捗ではなく
         // 「NAS 転送中…」表記に丸ごと切り替える (DL 完了→転送の境界が紛らわしいため)。
         let activeTransfer: DownloadManager.TransferProgress? = (manager.currentTransfer?.gid == gid) ? manager.currentTransfer : nil
@@ -622,7 +622,7 @@ struct DownloadsView: View {
                         // NAS 転送中表記 (DL は完了済み、staging → NAS へ ZIP stream 中)
                         let total = max(t.totalBytes, 1)
                         let ratio = Double(t.doneBytes) / Double(total)
-                        Text("NAS に転送中…")
+                        Text("Transferring to NAS…")
                             .font(.caption.bold())
                             .foregroundStyle(.orange)
                         Text("\(formatByteSize(Int64(t.doneBytes))) / \(formatByteSize(Int64(t.totalBytes))) (\(Int(ratio * 100))%)")
@@ -635,15 +635,15 @@ struct DownloadsView: View {
                             // URL 解決中: got/expected が入ってれば具体値表示、未開始ならスピナーのみ
                             if progress.total > 0 {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("URL解決中 \(progress.current)/\(progress.total)")
+                                    Text("Resolving URL \(progress.current)/\(progress.total)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
-                                    Text("アプリをアクティブのままにしてください")
+                                    Text("Please keep the app active")
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
                             } else {
-                                Text("DL準備中…")
+                                Text("Preparing download…")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -693,12 +693,12 @@ struct DownloadsView: View {
     private func activeProgressDetails(gid: Int, progress: DownloadManager.DownloadProgress) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text("\(progress.current) / \(progress.total) ページ")
+                Text("\(progress.current) / \(progress.total) pages")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 let remainingPages = max(progress.total - progress.current, 0)
                 if remainingPages > 0 {
-                    Text("残り\(remainingPages)枚")
+                    Text("\(remainingPages) remaining")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.orange)
                 }
@@ -710,7 +710,7 @@ struct DownloadsView: View {
                 HStack(spacing: 6) {
                     if let est = estimated, est > live {
                         let remaining = est - live
-                        Text("残り ~\(formatByteSize(remaining))")
+                        Text("~\(formatByteSize(remaining)) remaining")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.primary)
                         if bps > 0 {
@@ -737,10 +737,10 @@ struct DownloadsView: View {
             let remaining = max(Int((progress.coolingUntil ?? timeline.date).timeIntervalSince(timeline.date)), 0)
             VStack(alignment: .leading, spacing: 2) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("URL解決中 \(progress.current)/\(progress.total)")
+                    Text("Resolving URL \(progress.current)/\(progress.total)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text("アプリをアクティブのままにしてください")
+                    Text("Please keep the app active")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -748,7 +748,7 @@ struct DownloadsView: View {
                     Image(systemName: "shield.lefthalf.filled")
                         .foregroundStyle(.orange)
                         .font(.caption)
-                    Text("BAN 回避中 残り\(remaining)秒 — 設定からセーフティ OFF で強制再開")
+                    Text("Avoiding BAN — \(remaining) seconds left. Force resume by turning Safety OFF in settings.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -762,12 +762,12 @@ struct DownloadsView: View {
     private func retryingInfo(gid: Int, progress: DownloadManager.DownloadProgress) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text("\(progress.current) / \(progress.total) ページ")
+                Text("\(progress.current) / \(progress.total) pages")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 let remainingPages = max(progress.total - progress.current, 0)
                 if remainingPages > 0 {
-                    Text("残り\(remainingPages)枚")
+                    Text("\(remainingPages) remaining")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.orange)
                 }
@@ -780,7 +780,7 @@ struct DownloadsView: View {
                 let remainingBytes = manager.estimatedRemainingBytes(gid: gid, totalPages: progress.total, currentPages: progress.current) ?? 0
                 HStack(spacing: 6) {
                     if remainingBytes > 0 {
-                        Text("残り ~\(formatByteSize(remainingBytes))")
+                        Text("~\(formatByteSize(remainingBytes)) remaining")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.primary)
                         if bps > 0 {
@@ -801,7 +801,7 @@ struct DownloadsView: View {
                 Image(systemName: "info.circle.fill")
                     .foregroundStyle(.orange)
                     .font(.caption)
-                Text("別ミラーから再試行中…")
+                Text("Retrying via alternate mirror…")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -900,17 +900,17 @@ struct DownloadsView: View {
             Button {
                 previewMeta = meta
             } label: {
-                Label("プレビュー表示", systemImage: "rectangle.grid.3x2")
+                Label("Show Preview", systemImage: "rectangle.grid.3x2")
             }
             if meta.originalGid != nil {
                 Button {
                     detailMeta = meta
                 } label: {
-                    Label("この作品のページ詳細を見る", systemImage: "doc.text.magnifyingglass")
+                    Label("View page details for this gallery", systemImage: "doc.text.magnifyingglass")
                 }
             } else {
                 Button {} label: {
-                    Label("ページ詳細を見る (旧 .cortex 非対応)", systemImage: "doc.text.magnifyingglass")
+                    Label("View page details (not supported for old .cortex)", systemImage: "doc.text.magnifyingglass")
                 }
                 .disabled(true)
             }
@@ -918,14 +918,14 @@ struct DownloadsView: View {
             Button(role: .destructive) {
                 externalFolders.hideExternal(gid: meta.gid)
             } label: {
-                Label("一覧から削除 (NAS は残す)", systemImage: "eye.slash")
+                Label("Remove from list (keep on NAS)", systemImage: "eye.slash")
             }
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
                 externalFolders.hideExternal(gid: meta.gid)
             } label: {
-                Label("一覧から削除", systemImage: "eye.slash")
+                Label("Remove from list", systemImage: "eye.slash")
             }
         }
     }
@@ -940,7 +940,7 @@ struct DownloadsView: View {
                 Text(meta.title)
                     .font(.subheadline)
                     .lineLimit(2)
-                Text("\(meta.downloadedPages.count) / \(meta.pageCount) ページ")
+                Text("\(meta.downloadedPages.count) / \(meta.pageCount) pages")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -1003,7 +1003,7 @@ struct DownloadsView: View {
         return ZStack {
             Color.black.opacity(0.4).ignoresSafeArea()
             VStack(spacing: 14) {
-                Text("NAS に転送中…")
+                Text("Transferring to NAS…")
                     .font(.subheadline.bold())
                     .foregroundStyle(.white)
                 Text(transfer.title)
@@ -1024,7 +1024,7 @@ struct DownloadsView: View {
                 Button {
                     hiddenTransferGid = transfer.gid
                 } label: {
-                    Label("バックグラウンドで実行", systemImage: "arrow.down.right.and.arrow.up.left")
+                    Label("Run in background", systemImage: "arrow.down.right.and.arrow.up.left")
                         .font(.caption.bold())
                 }
                 .buttonStyle(.borderedProminent)
@@ -1052,7 +1052,7 @@ struct DownloadsView: View {
                     .progressViewStyle(.circular)
                     .controlSize(.small)
                     .tint(.orange)
-                Text("転送中 \(Int(ratio * 100))%")
+                Text("Transferring \(Int(ratio * 100))%")
                     .font(.caption2.bold())
                     .foregroundStyle(.orange)
                     .monospacedDigit()
@@ -1089,7 +1089,7 @@ struct DownloadsView: View {
                 // 先頭にも出す。downloadingRow を流用 (第19条・車輪の再発明禁止)。
                 if !activeList.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(String(localized: "ダウンロード中 (\(activeList.count))"))
+                        Text(String(localized: "Downloading (\(activeList.count))"))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 4)
@@ -1105,13 +1105,13 @@ struct DownloadsView: View {
                                     Button {
                                         manager.cancelDownload(gid: item.gid)
                                     } label: {
-                                        Label("ダウンロード中止", systemImage: "stop.circle")
+                                        Label("Stop Download", systemImage: "stop.circle")
                                     }
                                     Button(role: .destructive) {
                                         manager.cancelDownload(gid: item.gid)
                                         manager.deleteDownload(gid: item.gid)
                                     } label: {
-                                        Label("削除", systemImage: "trash")
+                                        Label("Delete", systemImage: "trash")
                                     }
                                 }
                         }
@@ -1119,33 +1119,33 @@ struct DownloadsView: View {
                 }
                 if !completedList.isEmpty {
                     libraryGridSection(
-                        title: String(localized: "保存済み (\(completedList.count))"),
+                        title: String(localized: "Saved (\(completedList.count))"),
                         items: completedList
                     )
                 }
                 if !visibleSortedExternal.isEmpty {
                     libraryGridSection(
-                        title: String(localized: "外部参照 (\(visibleSortedExternal.count))"),
+                        title: String(localized: "External (\(visibleSortedExternal.count))"),
                         items: visibleSortedExternal
                     )
                 }
                 if !incompleteList.isEmpty {
                     libraryGridSection(
-                        title: String(localized: "未完了 (\(incompleteList.count))"),
+                        title: String(localized: "Incomplete (\(incompleteList.count))"),
                         items: incompleteList
                     )
                 }
                 if !autoSavedList.isEmpty {
                     libraryGridSection(
-                        title: String(localized: "自動保存 (\(autoSavedList.count))"),
+                        title: String(localized: "Auto-saved (\(autoSavedList.count))"),
                         items: autoSavedList
                     )
                 }
                 if activeList.isEmpty && completedList.isEmpty && visibleSortedExternal.isEmpty && incompleteList.isEmpty && autoSavedList.isEmpty {
                     ContentUnavailableView {
-                        Label("保存済みギャラリーがありません", systemImage: "arrow.down.circle")
+                        Label("No saved galleries", systemImage: "arrow.down.circle")
                     } description: {
-                        Text("ギャラリー詳細画面からダウンロードできます")
+                        Text("Download from gallery detail page")
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, 60)
@@ -1205,29 +1205,29 @@ struct DownloadsView: View {
                                 Button {
                                     manager.promoteAutoSavedToDownload(gid: meta.gid)
                                 } label: {
-                                    Label("正式にダウンロード登録", systemImage: "arrow.down.circle")
+                                    Label("Register as download", systemImage: "arrow.down.circle")
                                 }
                             }
                             Button {
                                 previewMeta = meta
                             } label: {
-                                Label("プレビュー表示", systemImage: "rectangle.grid.3x2")
+                                Label("Show Preview", systemImage: "rectangle.grid.3x2")
                             }
                             Button {
                                 detailMeta = meta
                             } label: {
-                                Label("この作品のページ詳細を見る", systemImage: "doc.text.magnifyingglass")
+                                Label("View page details for this gallery", systemImage: "doc.text.magnifyingglass")
                             }
                             Button {
                                 performExport(meta: meta)
                             } label: {
-                                Label("エクスポート", systemImage: "square.and.arrow.up")
+                                Label("Export", systemImage: "square.and.arrow.up")
                             }
                             .disabled(exportPhase != nil)
                             Button(role: .destructive) {
                                 manager.deleteDownload(gid: meta.gid)
                             } label: {
-                                Label("削除", systemImage: "trash")
+                                Label("Delete", systemImage: "trash")
                             }
                         }
                 }
@@ -1307,14 +1307,14 @@ struct DownloadsView: View {
                     let done = progress.done
                     let total = max(progress.total, 1)
                     let ratio = Double(done) / Double(total)
-                    Text("エクスポート中…")
+                    Text("Exporting…")
                         .font(.subheadline.bold())
                         .foregroundStyle(.white)
                     ProgressView(value: ratio)
                         .progressViewStyle(.linear)
                         .tint(.white)
                         .frame(width: 240)
-                    Text("\(done) / \(total) ページ (\(Int(ratio * 100))%)")
+                    Text("\(done) / \(total) pages (\(Int(ratio * 100))%)")
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.85))
                         .monospacedDigit()
@@ -1322,7 +1322,7 @@ struct DownloadsView: View {
                     ProgressView()
                         .scaleEffect(1.3)
                         .tint(.white)
-                    Text("共有シートを準備中…")
+                    Text("Preparing share sheet…")
                         .font(.subheadline.bold())
                         .foregroundStyle(.white)
                 case .none:
@@ -1366,7 +1366,7 @@ struct DownloadsView: View {
                 ProgressView(value: Double(preCacheCurrent), total: Double(max(1, preCacheTotal)))
                     .progressViewStyle(.linear)
                     .frame(width: 280)
-                Text("ロード中... \(preCacheCurrent) / \(preCacheTotal) ページ")
+                Text("Loading... \(preCacheCurrent) / \(preCacheTotal) pages")
                     .font(.subheadline)
                     .foregroundStyle(.white)
                 Text("\(formatMB(preCacheBytesDone)) / \(formatMB(preCacheBytesTotal))")
@@ -1378,7 +1378,7 @@ struct DownloadsView: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
-                Button("キャンセル") {
+                Button("Cancel") {
                     preCacheCancelled = true
                 }
                 .buttonStyle(.bordered)
@@ -1510,14 +1510,14 @@ struct DownloadsView: View {
         if seconds >= 3600 {
             let h = seconds / 3600
             let m = (seconds % 3600) / 60
-            return "約\(h)h\(m)m"
+            return "About \(h)h \(m)m"
         }
         if seconds >= 60 {
             let m = seconds / 60
             let s = seconds % 60
-            return "約\(m)分\(s)秒"
+            return "About \(m)m \(s)s"
         }
-        return "約\(seconds)秒"
+        return "About \(seconds)s"
     }
 
     // MARK: - カバーサムネイル

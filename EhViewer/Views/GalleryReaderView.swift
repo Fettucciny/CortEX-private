@@ -28,7 +28,7 @@ struct GalleryReaderView: View {
     @AppStorage(UDKey.noFilterMode) private var noFilterMode = false
     @AppStorage(UDKey.boomerangMode) private var boomerangMode = true
     @AppStorage(UDKey.translationMode) private var translationMode = false
-    @AppStorage(UDKey.translationLang) private var translationLang = "ja"
+    @AppStorage(UDKey.translationLang) private var translationLang = "en"
     @AppStorage(UDKey.translationSourceLang) private var translationSourceLang = "auto"
     @AppStorage(UDKey.readerDirection) private var userReaderDirection = 0 // 0:縦, 1:横
     @AppStorage(UDKey.readingOrder) private var readingOrder = 1 // 0:左綴じ, 1:右綴じ
@@ -107,7 +107,8 @@ struct GalleryReaderView: View {
                 gid: gallery.gid,
                 targetLang: translationLang,
                 sourceLang: translationSourceLang,
-                isActive: translationMode
+                isActive: translationMode,
+                galleryLanguage: gallery.language
             )
 
             if showControls && zoomImage == nil {
@@ -305,36 +306,36 @@ struct GalleryReaderView: View {
         .onChange(of: denoiseEnabled) { _, _ in
             viewModel.filterSettingsChanged()
         }
-        .alert("ページジャンプ", isPresented: $showPageJump) {
-            TextField("ページ番号", text: $jumpPageText)
+        .alert("Jump to Page", isPresented: $showPageJump) {
+            TextField("Page number", text: $jumpPageText)
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
-            Button("ジャンプ") {
+            Button("Jump") {
                 if let page = Int(jumpPageText) {
                     viewModel.jumpTo(page: page - 1)
                 }
                 jumpPageText = ""
             }
-            Button("キャンセル", role: .cancel) {
+            Button("Cancel", role: .cancel) {
                 jumpPageText = ""
             }
         } message: {
-            Text("1〜\(viewModel.totalPages)のページ番号を入力")
+            Text("Enter page number (1-\(viewModel.totalPages))")
         }
-        .alert("標準画質で再読み込み", isPresented: $showStandardConfirm) {
-            Button("再読み込み") {
+        .alert("Reload in standard quality", isPresented: $showStandardConfirm) {
+            Button("Reload") {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     showFilterPanel = false
                 }
                 viewModel.switchToStandardQuality()
             }
-            Button("キャンセル", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("サーバーから高解像度画像を取得します。データ通信量が増加します。")
+            Text("Fetches high-res images from server. Data usage will increase.")
         }
-        .alert("保存済みに登録", isPresented: $showAutoSavePrompt) {
-            Button("残りをダウンロード") {
+        .alert("Register as saved", isPresented: $showAutoSavePrompt) {
+            Button("Download remaining") {
                 let g = gallery
                 let h = host
                 dismiss()
@@ -342,14 +343,14 @@ struct GalleryReaderView: View {
                     DownloadManager.shared.startDownload(gallery: g, host: h)
                 }
             }
-            Button("このまま閉じる") {
+            Button("Close as is") {
                 // 保存済みデータを削除（DL一覧に残さない）
                 DownloadManager.shared.deleteDownload(gid: gallery.gid)
                 dismiss()
             }
-            Button("キャンセル", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(autoSaveInfo.saved)/\(autoSaveInfo.total) ページ保存済み。残りをダウンロードしますか？")
+            Text("\(autoSaveInfo.saved)/\(autoSaveInfo.total) pages saved. Download the rest?")
         }
     }
 
@@ -642,7 +643,7 @@ struct GalleryReaderView: View {
                 Image(systemName: "leaf.fill")
                     .font(.subheadline)
                     .foregroundStyle(.green)
-                Text("ECOモード")
+                Text("ECO Mode")
                     .font(.subheadline.bold())
                 Spacer()
             }
@@ -654,7 +655,7 @@ struct GalleryReaderView: View {
                 } label: {
                     HStack {
                         Image(systemName: "arrow.up.circle.fill")
-                        Text("標準画質で読み込み直す")
+                        Text("Reload in standard quality")
                     }
                     .font(.subheadline)
                     .foregroundStyle(.orange)
@@ -671,7 +672,7 @@ struct GalleryReaderView: View {
                 } label: {
                     HStack {
                         Image(systemName: "arrow.down.circle.fill")
-                        Text("低画質モードに切り替え")
+                        Text("Switch to Low Quality")
                     }
                     .font(.subheadline)
                     .foregroundStyle(.blue)
@@ -683,7 +684,7 @@ struct GalleryReaderView: View {
                 .buttonStyle(.plain)
             }
 
-            Text("画像処理OFF・省電力動作中")
+            Text("Image processing OFF - Power saving")
                 .font(.caption2)
                 .foregroundStyle(.green.opacity(0.7))
         }
@@ -703,11 +704,11 @@ struct GalleryReaderView: View {
             HStack {
                 Image(systemName: "slider.horizontal.3")
                     .font(.subheadline)
-                Text("画質設定")
+                Text("Quality Settings")
                     .font(.subheadline.bold())
                 Spacer()
                 if isLowQualityMode {
-                    Text("低画質モード")
+                    Text("Low Quality Mode")
                         .font(.caption2)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -718,7 +719,7 @@ struct GalleryReaderView: View {
             }
             .foregroundStyle(.white)
 
-            Toggle("無補正モード", isOn: $noFilterMode)
+            Toggle("No Filter Mode", isOn: $noFilterMode)
                 .font(.subheadline)
                 .tint(.green)
                 .onChange(of: noFilterMode) {
@@ -726,39 +727,39 @@ struct GalleryReaderView: View {
                 }
 
             if !noFilterMode {
-                Toggle("画像補正フィルタ", isOn: $imageEnhanceFilter)
+                Toggle("Image Enhancement Filter", isOn: $imageEnhanceFilter)
                     .font(.subheadline)
                     .tint(.blue)
 
-                Toggle("ノイズ除去", isOn: $denoiseEnabled)
+                Toggle("Denoise", isOn: $denoiseEnabled)
                     .font(.subheadline)
                     .tint(.blue)
 
             HStack {
-                Toggle("HDR風補正（カラー作品推奨）", isOn: $hdrEnhancement)
+                Toggle("HDR-style Enhancement (Recommended for Color Works)", isOn: $hdrEnhancement)
                     .font(.subheadline)
                     .tint(.blue)
                 if imageEnhanceFilter {
-                    Text("(HDR統合済み)")
+                    Text("(HDR integrated)")
                         .font(.caption2)
                         .foregroundStyle(.orange)
                 }
             }
 
-                Toggle("AI超解像", isOn: $aiImageProcessing)
+                Toggle("AI Super Resolution", isOn: $aiImageProcessing)
                     .font(.subheadline)
                     .tint(.blue)
             } // end if !noFilterMode
 
             // 田中要望 2026-07-11: アプリ設定から移設。再生挙動なので無補正モードとは独立。
-            Toggle("繰り返し再生 (Boomerang)", isOn: $boomerangMode)
+            Toggle("Loop playback (Boomerang)", isOn: $boomerangMode)
                 .font(.subheadline)
                 .tint(.purple)
 
             Divider().overlay(.gray.opacity(0.5))
 
             if isLowQualityMode {
-                Toggle("超解像モード", isOn: Binding(
+                Toggle("Super Resolution Mode", isOn: Binding(
                     get: { onlineQualityMode == 1 },
                     set: { on in
                         if on {
@@ -777,9 +778,9 @@ struct GalleryReaderView: View {
                     VStack(spacing: 2) {
                         HStack {
                             Image(systemName: "arrow.up.circle.fill")
-                            Text("標準画質で読み込み直す")
+                            Text("Reload in standard quality")
                         }
-                        Text("通信量増・サーバーから高解像度画像を取得")
+                        Text("More data usage - fetches high-res images from server")
                             .font(.caption2)
                             .foregroundStyle(.gray)
                     }
@@ -793,7 +794,7 @@ struct GalleryReaderView: View {
                 .buttonStyle(.plain)
             } else {
                 HStack {
-                    Text("現在: 標準画質")
+                    Text("Current: Standard Quality")
                         .font(.caption)
                         .foregroundStyle(.green)
                     Spacer()
@@ -808,9 +809,9 @@ struct GalleryReaderView: View {
                     VStack(spacing: 2) {
                         HStack {
                             Image(systemName: "arrow.down.circle.fill")
-                            Text("低画質モードに切り替え")
+                            Text("Switch to Low Quality")
                         }
-                        Text("通信量削減・サムネベースで高速表示")
+                        Text("Reduced data usage, fast display from thumbnails")
                             .font(.caption2)
                             .foregroundStyle(.gray)
                     }
@@ -826,7 +827,7 @@ struct GalleryReaderView: View {
 
             Divider().overlay(.gray.opacity(0.5))
 
-            Toggle("翻訳モード", isOn: $translationMode)
+            Toggle("Translation Mode", isOn: $translationMode)
                 .font(.subheadline)
                 .tint(.blue)
 
@@ -835,7 +836,7 @@ struct GalleryReaderView: View {
                     ProgressView()
                         .tint(.white)
                         .scaleEffect(0.8)
-                    Text("読み込み中...")
+                    Text("Loading...")
                         .font(.caption)
                         .foregroundStyle(.gray)
                 }

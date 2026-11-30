@@ -165,7 +165,7 @@ struct GachaView: View {
                         .padding(.top, 60)
                 }
             }
-            .navigationTitle(showFullscreen ? "" : "ガチャ")
+            .navigationTitle(showFullscreen ? "" : "Gacha")
             #if os(iOS)
             .navigationBarHidden(showFullscreen)
             .statusBarHidden(showFullscreen)
@@ -194,7 +194,7 @@ struct GachaView: View {
     private var emptyState: some View {
         VStack(spacing: 16) {
             Image(systemName: "dice.fill").font(.system(size: 60)).foregroundStyle(.secondary)
-            Text("お気に入りに追加してから\nお試しください")
+            Text("Add some favorites first,\nthen try again")
                 .font(.headline).multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
@@ -211,7 +211,7 @@ struct GachaView: View {
             .background(RoundedRectangle(cornerRadius: 16).fill(.ultraThinMaterial))
 
             Button { isMultiMode = false; startGacha() } label: {
-                Label("ガチャを回す", systemImage: "dice.fill")
+                Label("Spin Gacha", systemImage: "dice.fill")
                     .font(.title3).bold().frame(maxWidth: 280).padding()
                     .background(LinearGradient(colors: [.purple, .pink], startPoint: .leading, endPoint: .trailing))
                     .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 16))
@@ -219,14 +219,14 @@ struct GachaView: View {
             .disabled(allFavorites.isEmpty)
 
             Button { isMultiMode = true; startGacha() } label: {
-                Label("10連ガチャ", systemImage: "sparkles")
+                Label("10x Gacha", systemImage: "sparkles")
                     .font(.title3).bold().frame(maxWidth: 280).padding()
                     .background(LinearGradient(colors: [.orange, .yellow], startPoint: .leading, endPoint: .trailing))
                     .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 16))
             }
             .disabled(allFavorites.isEmpty)
 
-            Text("\(allFavorites.count)件のお気に入りから抽選")
+            Text("\(allFavorites.count) favorites to draw from")
                 .font(.caption).foregroundStyle(.secondary)
 
             // 演出スキップ チェックボタン (田中要望 2026-06-08)
@@ -235,7 +235,7 @@ struct GachaView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: gachaSkipEffect ? "checkmark.square.fill" : "square")
-                    Text("演出をスキップ")
+                    Text("Skip animation")
                 }
                 .font(.caption)
                 .foregroundStyle(gachaSkipEffect ? .purple : .secondary)
@@ -308,27 +308,27 @@ struct GachaView: View {
             }
 
             if gallery.pageCount > 0 {
-                Text("\(gallery.pageCount)ページ").font(.caption)
+                Text("\(gallery.pageCount) pages").font(.caption)
                     .foregroundStyle(.gray).opacity(titleOpacity)
             }
 
             VStack(spacing: 8) {
                 NavigationLink(value: gallery) {
-                    Label("読む / 詳細", systemImage: "book.fill").font(.subheadline).bold()
+                    Label("Read / Details", systemImage: "book.fill").font(.subheadline).bold()
                         .frame(maxWidth: 280).padding(.vertical, 10)
                         .background(.blue).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
                 Button { isMultiMode = false; startGacha() } label: {
-                    Label("もう一回", systemImage: "arrow.clockwise").font(.subheadline)
+                    Label("Again", systemImage: "arrow.clockwise").font(.subheadline)
                         .frame(maxWidth: 280).padding(.vertical, 10)
                         .background(Color.white.opacity(0.15)).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                 }
 
                 Button { returnToTop() } label: {
-                    Label("トップに戻る", systemImage: "house").font(.caption)
+                    Label("Back to top", systemImage: "house").font(.caption)
                         .frame(maxWidth: 280).padding(.vertical, 8)
                         .foregroundStyle(.gray)
                 }
@@ -343,13 +343,13 @@ struct GachaView: View {
     private var multiResultOverlay: some View {
         ScrollView {
             VStack(spacing: 16) {
-                Text("10連ガチャ結果")
+                Text("10x Gacha Results")
                     .font(.title2).bold().foregroundStyle(.white)
                     .opacity(titleOpacity)
                     .padding(.top, 60)
 
                 if allFavorites.count < 10 {
-                    Text("作品数が足りないため\(multiResults.count)件を表示")
+                    Text("Not enough works, showing \(multiResults.count)")
                         .font(.caption).foregroundStyle(.orange)
                         .opacity(titleOpacity)
                 }
@@ -379,14 +379,14 @@ struct GachaView: View {
 
                 VStack(spacing: 8) {
                     Button { isMultiMode = true; startGacha() } label: {
-                        Label("もう一回（10連）", systemImage: "sparkles").font(.subheadline).bold()
+                        Label("Again (10x)", systemImage: "sparkles").font(.subheadline).bold()
                             .frame(maxWidth: 280).padding(.vertical, 10)
                             .background(LinearGradient(colors: [.orange, .yellow], startPoint: .leading, endPoint: .trailing))
                             .foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 10))
                     }
 
                     Button { returnToTop() } label: {
-                        Label("トップに戻る", systemImage: "house").font(.caption)
+                        Label("Back to top", systemImage: "house").font(.caption)
                             .frame(maxWidth: 280).padding(.vertical, 8)
                             .foregroundStyle(.gray)
                     }

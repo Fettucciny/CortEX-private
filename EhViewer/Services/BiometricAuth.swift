@@ -47,7 +47,7 @@ class BiometricAuth: ObservableObject {
             guard !isAuthenticating else { return }
 
             let context = LAContext()
-            context.localizedFallbackTitle = "PINで解除"
+            context.localizedFallbackTitle = "Unlock with PIN"
 
             var error: NSError?
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
@@ -73,7 +73,7 @@ class BiometricAuth: ObservableObject {
             isAuthenticating = true
 
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                localizedReason: "アプリのロックを解除") { success, evalError in
+                localizedReason: "Unlock app") { success, evalError in
                 let laCode = (evalError as? LAError)?.code
                 DispatchQueue.main.async {
                     self.isAuthenticating = false
@@ -136,7 +136,7 @@ class BiometricAuth: ObservableObject {
             return
         }
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                               localizedReason: "アプリのロックを解除") { success, evalError in
+                               localizedReason: "Unlock app") { success, evalError in
             let desc = evalError?.localizedDescription
             Task { @MainActor in
                 self.isEnabled = success

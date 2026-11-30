@@ -73,7 +73,7 @@ struct GalleryListView: View {
         NavigationStack(path: $navPathBox.path) {
             VStack(spacing: 0) {
                 // ソース切替
-                Picker("ソース", selection: $selectedSource) {
+                Picker("Source", selection: $selectedSource) {
                     ForEach(GallerySource.allCases, id: \.self) { src in
                         Text(src.label(isLoggedIn: authVM.isLoggedIn)).tag(src)
                     }
@@ -161,7 +161,7 @@ struct GalleryListView: View {
                 #endif
             }
             #if targetEnvironment(macCatalyst)
-            .searchable(text: $searchText, prompt: selectedSource == .nhentai ? "nhentai検索..." : "検索...")
+            .searchable(text: $searchText, prompt: selectedSource == .nhentai ? "Search nhentai..." : "Search...")
             .onSubmit(of: .search) {
                 guard !searchText.isEmpty else { return }
                 if selectedSource == .ehentai {
@@ -317,7 +317,7 @@ struct GalleryListView: View {
             // 田中要望 2026-04-30: iOS は All/Doujinshi/Tankoubon タブを廃止 (検索画面でカテゴリ任意指定)。
             // Mac Catalyst は従来 UI 維持。
             if !isSearchActive {
-                Picker("カテゴリ", selection: $selectedTab) {
+                Picker("Category", selection: $selectedTab) {
                     ForEach(GalleryTab.allCases, id: \.self) { tab in
                         Text(tab.rawValue).tag(tab)
                     }
@@ -339,7 +339,7 @@ struct GalleryListView: View {
         }
         .overlay {
             if currentVM.isLoading && currentVM.galleries.isEmpty {
-                ProgressView("読み込み中...")
+                ProgressView("Loading...")
             }
         }
         .task {
@@ -426,7 +426,7 @@ struct GalleryListView: View {
         }
         .overlay {
             if nhVM.isLoading && nhVM.galleries.isEmpty {
-                ProgressView("読み込み中...")
+                ProgressView("Loading...")
             }
         }
         .onAppear {
@@ -625,8 +625,8 @@ struct GalleryScrollList: View {
             // 田中要望 2026-07-03: 一覧の終端に件数フッターを表示
             if !viewModel.hasMore && !viewModel.galleries.isEmpty {
                 Text(viewModel.searchText.isEmpty
-                     ? "全 \(viewModel.galleries.count) 件"
-                     : "\(viewModel.galleries.count) 件見つかりました")
+                     ? "\(viewModel.galleries.count) total"
+                     : "Found \(viewModel.galleries.count)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 16)
@@ -635,13 +635,13 @@ struct GalleryScrollList: View {
             if viewModel.galleries.isEmpty && !viewModel.isLoading {
                 ContentUnavailableView {
                     Label(
-                        authVM.isLoggedIn ? "ギャラリーがありません" : "未ログイン",
+                        authVM.isLoggedIn ? "No galleries" : "Not logged in",
                         systemImage: authVM.isLoggedIn ? "photo.on.rectangle.angled" : "person.crop.circle.badge.exclamationmark"
                     )
                 } description: {
                     if let error = viewModel.errorMessage { Text(error) }
-                    else if !authVM.isLoggedIn { Text("ログインしてください") }
-                    else { Text("プルダウンして再読み込み") }
+                    else if !authVM.isLoggedIn { Text("Please log in") }
+                    else { Text("Pull to refresh") }
                 }
                 .padding(.top, 100)
             }
@@ -775,8 +775,8 @@ struct GalleryScrollList: View {
                 // 田中要望 2026-07-03: 一覧の終端に件数フッターを表示
                 if !viewModel.hasMore && !viewModel.galleries.isEmpty {
                     Text(viewModel.searchText.isEmpty
-                         ? "全 \(viewModel.galleries.count) 件"
-                         : "\(viewModel.galleries.count) 件見つかりました")
+                         ? "\(viewModel.galleries.count) total"
+                         : "Found \(viewModel.galleries.count)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
@@ -786,16 +786,16 @@ struct GalleryScrollList: View {
                 if viewModel.galleries.isEmpty && !viewModel.isLoading {
                     ContentUnavailableView {
                         Label(
-                            authVM.isLoggedIn ? "ギャラリーがありません" : "未ログイン",
+                            authVM.isLoggedIn ? "No galleries" : "Not logged in",
                             systemImage: authVM.isLoggedIn ? "photo.on.rectangle.angled" : "person.crop.circle.badge.exclamationmark"
                         )
                     } description: {
                         if let error = viewModel.errorMessage {
                             Text(error)
                         } else if !authVM.isLoggedIn {
-                            Text("ログインしてください")
+                            Text("Please log in")
                         } else {
-                            Text("プルダウンして再読み込み")
+                            Text("Pull to refresh")
                         }
                     }
                     .padding(.top, 100)
@@ -927,13 +927,13 @@ struct GalleryPreviewOverlay: View {
                             Image(systemName: "photo.on.rectangle.angled")
                                 .font(.largeTitle)
                                 .foregroundStyle(.secondary)
-                            Text("サムネイル情報を取得できませんでした")
+                            Text("Failed to fetch thumbnail info")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Text("古いギャラリーの場合があります")
+                            Text("May be an outdated gallery")
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
-                            Button("1ページ目から読む") {
+                            Button("Read from page 1") {
                                 onTapPage([], 0)
                             }
                             .buttonStyle(.borderedProminent)

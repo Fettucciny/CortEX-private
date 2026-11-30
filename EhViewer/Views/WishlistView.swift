@@ -17,9 +17,9 @@ struct WishlistView: View {
             Group {
                 if store.items.isEmpty {
                     ContentUnavailableView(
-                        "ウィッシュリストは空です",
+                        "Your wishlist is empty",
                         systemImage: "bookmark",
-                        description: Text("右上の + からバーコードをスキャン、または手動で追加")
+                        description: Text("Scan a barcode with + at the top right, or add one manually")
                     )
                 } else {
                     List {
@@ -47,28 +47,28 @@ struct WishlistView: View {
                     }
                 }
             }
-            .navigationTitle("ウィッシュリスト")
+            .navigationTitle("Wishlist")
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button { showScanner = true } label: {
-                            Label("バーコードをスキャン", systemImage: "barcode.viewfinder")
+                            Label("Scan barcode", systemImage: "barcode.viewfinder")
                         }
                         Button { manualTitle = ""; showManualAdd = true } label: {
-                            Label("手動で追加", systemImage: "plus")
+                            Label("Add manually", systemImage: "plus")
                         }
                     } label: { Image(systemName: "plus") }
                 }
             }
             .sheet(isPresented: $showScanner) { BarcodeScannerSheet() }
-            .alert("手動で追加", isPresented: $showManualAdd) {
-                TextField("タイトル", text: $manualTitle)
-                Button("追加") { store.add(title: manualTitle, source: .manual) }
-                Button("キャンセル", role: .cancel) {}
+            .alert("Add manually", isPresented: $showManualAdd) {
+                TextField("Title", text: $manualTitle)
+                Button("Add") { store.add(title: manualTitle, source: .manual) }
+                Button("Cancel", role: .cancel) {}
             }
             .overlay(alignment: .bottom) {
                 if let c = copiedToast {
-                    Text("「\(c)」をコピー")
+                    Text("Copy '\(c)'")
                         .font(.caption)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -112,7 +112,7 @@ struct BarcodeScannerSheet: View {
                 Spacer()
                 switch status {
                 case .requesting:
-                    ProgressView("カメラを準備中…")
+                    ProgressView("Preparing camera…")
                 case .scanning:
                     #if os(iOS)
                     CameraPreview(session: scanner.session, onTapFocus: { dp in
@@ -122,13 +122,13 @@ struct BarcodeScannerSheet: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.4), lineWidth: 1))
                     #endif
-                    Text("バーコード(ISBN)を枠内に / 画面タップでピント合わせ")
+                    Text("Fit the barcode (ISBN) in the frame / tap to focus")
                         .font(.callout).multilineTextAlignment(.center)
-                    Text("同人誌は ISBN が無い事が多い → 下の認識タイトルをタップ")
+                    Text("Doujinshi often have no ISBN → tap a recognized title below")
                         .font(.caption).foregroundStyle(.tertiary).multilineTextAlignment(.center)
                     ocrCandidatesView
                 case .fetching:
-                    ProgressView("書籍情報を取得中…")
+                    ProgressView("Fetching book info…")
                 case .found:
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 56)).foregroundStyle(.green)
@@ -136,37 +136,37 @@ struct BarcodeScannerSheet: View {
                     if let a = foundAuthor, !a.isEmpty {
                         Text(a).foregroundStyle(.secondary)
                     }
-                    Button("ウィッシュリストに追加") {
+                    Button("Add to wishlist") {
                         if let t = foundTitle {
                             WishlistStore.shared.add(title: t, author: foundAuthor, source: .isbn)
                         }
                         dismiss()
                     }
                     .buttonStyle(.borderedProminent)
-                    Button("もう一度スキャン") { resetScan() }
+                    Button("Scan again") { resetScan() }
                 case .denied:
                     Image(systemName: "video.slash")
                         .font(.system(size: 48)).foregroundStyle(.secondary)
-                    Text("カメラへのアクセスが許可されていません")
+                    Text("Camera access isn't allowed")
                         .multilineTextAlignment(.center)
-                    Text("設定 > Cort:EX > カメラ で許可してください")
+                    Text("Allow it in Settings > Cort:EX > Camera")
                         .font(.caption).foregroundStyle(.tertiary)
                 case .failed:
                     Image(systemName: "questionmark.circle")
                         .font(.system(size: 48)).foregroundStyle(.secondary)
-                    Text("書籍情報が見つかりませんでした")
-                    Button("もう一度スキャン") { resetScan() }
+                    Text("No book info found")
+                    Button("Scan again") { resetScan() }
                 }
 
                 // ISBN 手入力フォールバック
                 if status == .scanning || status == .failed {
                     HStack {
-                        TextField("ISBN を手入力 (978…)", text: $manualISBN)
+                        TextField("Enter ISBN manually (978…)", text: $manualISBN)
                             #if os(iOS)
                             .keyboardType(.numberPad)
                             #endif
                             .textFieldStyle(.roundedBorder)
-                        Button("検索") { handleISBN(manualISBN) }
+                        Button("Search") { handleISBN(manualISBN) }
                             .disabled(manualISBN.filter { $0.isNumber }.count < 10)
                     }
                     .padding(.horizontal)
@@ -174,13 +174,13 @@ struct BarcodeScannerSheet: View {
                 Spacer()
             }
             .padding()
-            .navigationTitle("スキャン")
+            .navigationTitle("Scan")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
             }
         }
@@ -257,7 +257,7 @@ struct BarcodeScannerSheet: View {
     private var ocrCandidatesView: some View {
         if !ocrLines.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("認識したテキスト（タイトルをタップで追加）")
+                Text("Recognized text (tap a title to add it)")
                     .font(.caption).foregroundStyle(.secondary)
                 ForEach(ocrLines, id: \.self) { line in
                     Button {

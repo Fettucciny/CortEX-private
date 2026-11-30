@@ -59,15 +59,15 @@ struct WebPPerfWarningModifier: ViewModifier {
     @Binding var isPresented: Bool
 
     func body(content: Content) -> some View {
-        content.alert("この端末では動画の再生が重くなります", isPresented: $isPresented) {
-            Button("今後表示しない") {
+        content.alert("Video playback will be slow on this device", isPresented: $isPresented) {
+            Button("Don't show again") {
                 UserDefaults.standard.set(true, forKey: UDKey.webpPerfWarningSuppressed)
             }
             Button("OK", role: .cancel) { }
         } message: {
             // 2026-07-23 SE2 実証 (田中): カクつきの正体は毎フレーム補正 (AI超解像/ノイズ除去/
             // 人物セグメンテーション) の処理落ち。補正を切れば旧端末でも滑らかに再生できる。
-            Text("動画 (アニメーション WebP) のコマ落ちは画質補正の処理負荷が原因です。設定で「無補正モード」を ON にすると、この端末でも滑らかに再生できます。静止画の閲覧・ダウンロードは通常どおり利用できます。")
+            Text("Frame drops in videos (animated WebP) come from the image enhancement load. Turn on 'No Enhancement Mode' in Settings for smooth playback on this device. Viewing and downloading still images work normally.")
         }
     }
 }

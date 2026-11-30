@@ -16,10 +16,10 @@ struct AdvancedSearchView: View {
             switch self {
             case .ehentai(let host):
                 return host == .exhentai
-                    ? String(localized: "ExHentai を検索")
-                    : String(localized: "E-Hentai を検索")
+                    ? String(localized: "Search ExHentai")
+                    : String(localized: "Search E-Hentai")
             case .nhentai:
-                return String(localized: "nhentai を検索")
+                return String(localized: "Search nhentai")
             }
         }
     }
@@ -80,24 +80,24 @@ struct AdvancedSearchView: View {
     /// `translated` は「翻訳フラグ」で言語ではない (英訳作品は `language:english + translated`)。
     /// ここに含めると除外戦略で翻訳作品全般が弾かれるので除外。
     static let allLanguages: [(code: String, label: String)] = [
-        ("japanese", "日本語"),
-        ("english", "英語"),
-        ("chinese", "中国語"),
-        ("korean", "韓国語"),
-        ("french", "フランス語"),
-        ("german", "ドイツ語"),
-        ("italian", "イタリア語"),
-        ("portuguese", "ポルトガル語"),
-        ("russian", "ロシア語"),
-        ("ukrainian", "ウクライナ語"),
-        ("spanish", "スペイン語"),
+        ("japanese", "Japanese"),
+        ("english", "English"),
+        ("chinese", "Chinese"),
+        ("korean", "Korean"),
+        ("french", "French"),
+        ("german", "German"),
+        ("italian", "Italian"),
+        ("portuguese", "Portuguese"),
+        ("russian", "Russian"),
+        ("ukrainian", "Ukrainian"),
+        ("spanish", "Spanish"),
     ]
 
     /// nhentai の主要言語 (実際にタグが多く付いている 3 言語に絞る)
     static let nhentaiLanguages: [(code: String, label: String)] = [
-        ("japanese", "日本語"),
-        ("english", "英語"),
-        ("chinese", "中国語"),
+        ("japanese", "Japanese"),
+        ("english", "English"),
+        ("chinese", "Chinese"),
     ]
 
     /// nhentai 実在カテゴリ 6 種 (NClientV2/V3 の DatabaseHelper::insertCategoryTags を根拠)。
@@ -130,7 +130,7 @@ struct AdvancedSearchView: View {
                         .submitLabel(.search)
                         .onSubmit { applyAndDismiss() }
                 } header: {
-                    Text("検索ワード")
+                    Text("Search keyword")
                 }
 
                 if case .ehentai = mode {
@@ -143,11 +143,11 @@ struct AdvancedSearchView: View {
                                     .onTapGesture { minRating = (minRating == i ? 0 : i) }
                             }
                             Spacer()
-                            Text(minRating >= 2 ? "★\(minRating) 以上のみ" : "指定なし")
+                            Text(minRating >= 2 ? "★\(minRating) and up only" : "Any")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     } header: {
-                        Text("最低評価")
+                        Text("Minimum rating")
                     }
                 }
 
@@ -178,10 +178,10 @@ struct AdvancedSearchView: View {
                     }
                     .padding(.vertical, 4)
                     HStack {
-                        Button("全選択") { selectedCategories = Set(categoryList) }
+                        Button("Select All") { selectedCategories = Set(categoryList) }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
-                        Button("クリア") { selectedCategories.removeAll() }
+                        Button("Clear") { selectedCategories.removeAll() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                         Spacer()
@@ -190,7 +190,7 @@ struct AdvancedSearchView: View {
                     Text(categoryHeader)
                 } footer: {
                     if case .nhentai = mode {
-                        Text("nhentai は OR 検索不可。複数選択時は AND 扱いとなり結果が出にくいため、単一選択を推奨。")
+                        Text("nhentai doesn't support OR queries. Multiple selections become an AND query and rarely return results — single selection recommended.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -208,12 +208,12 @@ struct AdvancedSearchView: View {
                         ))
                     }
                     if !selectedLanguages.isEmpty {
-                        Button("クリア") { selectedLanguages.removeAll() }
+                        Button("Clear") { selectedLanguages.removeAll() }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
                 } header: {
-                    Text("言語 (空 = 全言語)")
+                    Text("Language (empty = all)")
                 } footer: {
                     Text(languageFooter)
                         .font(.footnote)
@@ -255,23 +255,23 @@ struct AdvancedSearchView: View {
                         Button(role: .destructive) {
                             historyStore.clear(hostKey: hostKey)
                         } label: {
-                            Label("履歴をすべて消去", systemImage: "trash")
+                            Label("Clear all history", systemImage: "trash")
                         }
                         .font(.footnote)
                     } header: {
-                        Text("過去の検索")
+                        Text("Recent searches")
                     }
                 }
             }
             .modifier(LiquidGlassFormBackground())
-            .navigationTitle("検索")
+            .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("キャンセル") { close() }
+                    Button("Cancel") { close() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("検索") { applyAndDismiss() }
+                    Button("Search") { applyAndDismiss() }
                         .bold()
                 }
             }
@@ -280,17 +280,17 @@ struct AdvancedSearchView: View {
 
     private var categoryHeader: String {
         switch mode {
-        case .ehentai: return String(localized: "カテゴリ (空 = 全部)")
-        case .nhentai: return String(localized: "カテゴリ (空 = 全部、単一選択推奨)")
+        case .ehentai: return String(localized: "Categories (empty = all)")
+        case .nhentai: return String(localized: "Categories (empty = all, single selection recommended)")
         }
     }
 
     private var languageFooter: String {
         switch mode {
         case .ehentai:
-            return String(localized: "単一選択 (日本語以外) は `language:X$` で厳密一致。日本語単独や複数選択は他言語を除外する仕様 (E-Hentai は OR 不可)。")
+            return String(localized: "Single non-Japanese selection uses strict `language:X$` match. Japanese alone or multiple selections exclude other languages instead (E-Hentai doesn't support OR).")
         case .nhentai:
-            return String(localized: "nhentai は OR 検索不可。複数選択は AND 扱いとなり結果ゼロになりがち。単一選択を推奨。")
+            return String(localized: "nhentai doesn't support OR queries. Multiple selections become AND and often return zero results — single selection recommended.")
         }
     }
 

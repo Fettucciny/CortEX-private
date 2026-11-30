@@ -76,13 +76,13 @@ struct UpdateCheckModifier: ViewModifier {
                     show = true
                 }
             }
-            .alert("新しいバージョンがあります", isPresented: $show, presenting: info) { i in
-                Button("リリースを開く") { UpdateChecker.open(i.url) }
-                Button("このバージョンをスキップ") { UpdateChecker.skip(i.tag) }
-                Button("二度と確認しない", role: .destructive) { UpdateChecker.isDisabled = true }
-                Button("後で", role: .cancel) {}
+            .alert("A new version is available", isPresented: $show, presenting: info) { i in
+                Button("Open release") { UpdateChecker.open(i.url) }
+                Button("Skip this version") { UpdateChecker.skip(i.tag) }
+                Button("Never check again", role: .destructive) { UpdateChecker.isDisabled = true }
+                Button("Later", role: .cancel) {}
             } message: { i in
-                Text("\(i.tag) が公開されています。\n現在: \(AppVersion.releaseTag)")
+                Text("\(i.tag) is available.\nCurrent: \(AppVersion.releaseTag)")
             }
     }
 }

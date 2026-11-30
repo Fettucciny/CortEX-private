@@ -24,7 +24,7 @@ struct SettingsView: View {
     /// アニメ per-frame に NE 人物セグメンテーションを適用。人物領域のみ CISharpenLuminance + CIVibrance
     /// でブースト。静画の「通常モード NE シャープ化」を動画にも適用する本命機能。default=true。
     @AppStorage(UDKey.translationMode) private var translationMode = false
-    @AppStorage(UDKey.translationLang) private var translationLang = "ja"
+    @AppStorage(UDKey.translationLang) private var translationLang = "en"
     @AppStorage(UDKey.translationSourceLang) private var translationSourceLang = "auto"
     @AppStorage(UDKey.autoSaveOnRead) private var autoSaveOnRead = false
     @State private var favBackupURL: URL?
@@ -73,16 +73,16 @@ struct SettingsView: View {
         isCheckingUpdate = true
         defer { isCheckingUpdate = false }
         guard let info = await UpdateChecker.fetchLatest() else {
-            updateResultMessage = "確認に失敗しました。通信状況を確認してください。"
+            updateResultMessage = "Check failed. Check your connection."
             updateResultURL = nil
             showUpdateResult = true
             return
         }
         if info.isNewer {
-            updateResultMessage = "新しいバージョン \(info.tag) があります。\n現在: \(AppVersion.releaseTag)"
+            updateResultMessage = "New version \(info.tag) is available.\nCurrent: \(AppVersion.releaseTag)"
             updateResultURL = info.url
         } else {
-            updateResultMessage = "最新です (\(AppVersion.releaseTag))"
+            updateResultMessage = "Up to date (\(AppVersion.releaseTag))"
             updateResultURL = nil
         }
         showUpdateResult = true
@@ -115,19 +115,19 @@ struct SettingsView: View {
     /// Form 本体の型推論負荷を軽減するため Section を computed property に抽出。
     @ViewBuilder
     private var animatedPlaybackSection: some View {
-        Section("アニメ再生") {
-            Picker("再生方式", selection: $animPlaybackMode) {
-                Text("WebP 原本 (推奨)").tag("webp")
-                Text("MP4 変換 (旧来)").tag("mp4")
+        Section("Animation Playback") {
+            Picker("Playback Method", selection: $animPlaybackMode) {
+                Text("WebP Original (recommended)").tag("webp")
+                Text("MP4 Conversion (legacy)").tag("mp4")
             }
-            Text("WebP: 変換せず CGImageSource で逐次 decode。Boomerang 対応、ストレージ節約。\nMP4: HEVC MP4 に事前変換、AVPlayer で安定ループ。HDR は AVVideoComposition で全域適用。")
+            Text("WebP: decoded frame by frame with CGImageSource, no conversion. Supports Boomerang and saves storage.\nMP4: converted to HEVC MP4 ahead of time for stable looping in AVPlayer. HDR is applied to the whole video with AVVideoComposition.")
                 .font(.caption2).foregroundStyle(.secondary)
 
-            Toggle("プリロード再生", isOn: $preloadPlayback)
-            Text("▶ タップ後、全 frame を並列デコードし終えてから再生開始。初動チェース無しで最初からぬるぬる再生。プリロード中はプログレス表示 + キャンセル可能。OFF にすると即時再生 (初動 ~5 秒チェース)。")
+            Toggle("Preload Playback", isOn: $preloadPlayback)
+            Text("After tapping ▶, all frames are decoded in parallel before playback starts. Smooth playback from frame 1 with no initial chase. Progress display + cancellation available during preload. When OFF, playback starts immediately (~5s initial chase).")
                 .font(.caption2).foregroundStyle(.secondary)
 
-            Text("繰り返し再生 (Boomerang) はリーダー内の画質設定に移動しました。動画の NPU 補正はリーダーの「無補正モード」OFF で常時適用されます。")
+            Text("Loop playback (Boomerang) moved to the reader's image settings. NPU video enhancement is always applied when the reader's 'No Enhancement Mode' is off.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -136,9 +136,9 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 // 1. 情報
-                Section("情報") {
+                Section("Info") {
                     HStack {
-                        Text("バージョン"); Spacer()
+                        Text("Version"); Spacer()
                         Text(AppVersion.displayName)
                             .font(.caption.monospaced())
                             .foregroundStyle(cortexUnlocked ? Color(red: 0.85, green: 0.1, blue: 0.15) : .secondary)
@@ -165,7 +165,7 @@ struct SettingsView: View {
                                 cortexUnlocked = false
                                 versionTapCount = 0
                             } label: {
-                                Label("CORTEX PROTOCOL 無効化", systemImage: "lock.fill")
+                                Label("Disable CORTEX PROTOCOL", systemImage: "lock.fill")
                             }
                         }
                     }
@@ -176,7 +176,7 @@ struct SettingsView: View {
                         HStack {
                             Image(systemName: "antenna.radiowaves.left.and.right")
                                 .foregroundStyle(.secondary)
-                            TextField("SHIKIGAMI 打電先 IP:port", text: $shikigamiDest)
+                            TextField("SHIKIGAMI target IP:port", text: $shikigamiDest)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
                                 .font(.footnote.monospaced())
@@ -188,7 +188,7 @@ struct SettingsView: View {
                         Task { await checkForUpdate() }
                     } label: {
                         HStack {
-                            Text("更新を確認").foregroundStyle(.primary)
+                            Text("Check for updates").foregroundStyle(.primary)
                             Spacer()
                             if isCheckingUpdate {
                                 ProgressView()
@@ -199,9 +199,9 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(isCheckingUpdate)
-                    .alert("アップデート", isPresented: $showUpdateResult) {
+                    .alert("Updates", isPresented: $showUpdateResult) {
                         if let url = updateResultURL {
-                            Button("リリースを開く") { UpdateChecker.open(url) }
+                            Button("Open release") { UpdateChecker.open(url) }
                         }
                         Button("OK", role: .cancel) {}
                     } message: {
@@ -220,7 +220,7 @@ struct SettingsView: View {
                         HStack {
                             Image(systemName: "heart.fill")
                                 .foregroundStyle(.pink)
-                            Text("開発を支援する（Patreon）")
+                            Text("Support Development (Patreon)")
                                 .foregroundStyle(.primary)
                             Spacer()
                             Image(systemName: "arrow.up.right")
@@ -235,93 +235,93 @@ struct SettingsView: View {
                     if authVM.isLoggedIn {
                         HStack {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            Text("ログイン済み")
+                            Text("Logged in")
                         }
-                        Button("ログアウト", role: .destructive) { authVM.logout() }
+                        Button("Logout", role: .destructive) { authVM.logout() }
                     } else {
                         HStack {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-                            Text("未ログイン")
+                            Text("Not logged in")
                         }
-                        Button("ログイン") { authVM.showingLogin = true }
+                        Button("Login") { authVM.showingLogin = true }
                     }
                 }
 
                 nhentaiSection
 
                 // 3. テーマ
-                Section("テーマ") {
-                    Picker("テーマ", selection: $appTheme) {
-                        Text("システム").tag(0)
-                        Text("ダーク").tag(1)
-                        Text("ライト").tag(2)
+                Section("Theme") {
+                    Picker("Theme", selection: $appTheme) {
+                        Text("System").tag(0)
+                        Text("Dark").tag(1)
+                        Text("Light").tag(2)
                     }
                     .pickerStyle(.segmented)
                 }
 
                 // 4. 表示
-                Section("表示") {
-                    Picker("読み方向", selection: $readerDirection) {
-                        Text("縦スクロール").tag(0)
-                        Text("横ページめくり").tag(1)
+                Section("Display") {
+                    Picker("Reading Direction", selection: $readerDirection) {
+                        Text("Vertical Scroll").tag(0)
+                        Text("Horizontal Paging").tag(1)
                     }
                     .pickerStyle(.segmented)
 
                     if readerDirection == 1 {
-                        Picker("綴じ方向", selection: $readingOrder) {
-                            Text("左綴じ").tag(0)
-                            Text("右綴じ").tag(1)
+                        Picker("Binding", selection: $readingOrder) {
+                            Text("Left to Right").tag(0)
+                            Text("Right to Left").tag(1)
                         }
                         .pickerStyle(.segmented)
                     }
 
-                    Button("動画ギャラリーのモード選択をリセット") {
+                    Button("Reset Animated Gallery Mode Choices") {
                         showAnimationModeResetConfirm = true
                     }
                     .foregroundStyle(.orange)
-                    Text("動画 WebP を含むギャラリー毎に保存した「横/縦」選択を全て消去します。")
+                    Text("Clears the saved horizontal/vertical choice for every gallery containing animated WebP.")
                         .font(.caption2).foregroundStyle(.secondary)
 
-                    Toggle("既読作品をグレー表示", isOn: $grayOutReadGalleries)
-                    Text("リーダーで開いた作品のタイトルを一覧でグレー表示します。OFF にしても既読の記録は消えません。")
+                    Toggle("Gray out read works", isOn: $grayOutReadGalleries)
+                    Text("Shows titles of works you've opened in the reader in gray. Turning this off doesn't delete the read history.")
                         .font(.caption2).foregroundStyle(.secondary)
 
-                    Button("既読履歴を全消去") {
+                    Button("Clear read history") {
                         showReadHistoryClearConfirm = true
                     }
                     .foregroundStyle(.red)
-                    Text("リーダーで開いた作品の既読記録を全て削除し、未読表示に戻します。")
+                    Text("Deletes the read history of every work opened in the reader and shows them all as unread.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 5. お気に入り
-                Section("お気に入り") {
+                Section("Favorites") {
                     let favCount = FavoritesCache.shared.load().count
-                    HStack { Text("キャッシュ件数"); Spacer(); Text("\(favCount)件").foregroundStyle(.secondary) }
-                    Button("お気に入り全件再取得") { showFullRefresh = true }
-                    Text("全ページをサーバーから取得します。時間がかかり、BANされる可能性があります。")
+                    HStack { Text("Cache count"); Spacer(); Text("\(favCount) items").foregroundStyle(.secondary) }
+                    Button("Reload all favorites") { showFullRefresh = true }
+                    Text("Fetches all pages from server. Takes time and may cause BAN.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 6. 画質設定（統合）
-                Section("画質設定") {
-                    Picker("オンライン画質", selection: $onlineQualityMode) {
-                        Text("低画質").tag(0)
-                        Text("低画質+超解像").tag(1)
-                        Text("標準").tag(2)
-                        Text("標準+フィルタ").tag(3)
+                Section("Quality Settings") {
+                    Picker("Online Quality", selection: $onlineQualityMode) {
+                        Text("Low Quality").tag(0)
+                        Text("Low + Super Resolution").tag(1)
+                        Text("Standard").tag(2)
+                        Text("Standard + Filter").tag(3)
                     }
-                    Picker("ダウンロード済み画質", selection: $downloadQualityMode) {
-                        Text("標準").tag(0)
-                        Text("標準+フィルタ").tag(1)
-                        Text("究極").tag(2)
+                    Picker("Downloaded Quality", selection: $downloadQualityMode) {
+                        Text("Standard").tag(0)
+                        Text("Standard + Filter").tag(1)
+                        Text("Ultimate").tag(2)
                     }
-                    Toggle("画像補正フィルタ", isOn: $imageEnhanceFilter)
-                    Toggle("HDR風補正", isOn: $hdrEnhancement)
-                    Toggle("AI超解像", isOn: $aiImageProcessing)
+                    Toggle("Image Enhancement Filter", isOn: $imageEnhanceFilter)
+                    Toggle("HDR-style Enhancement", isOn: $hdrEnhancement)
+                    Toggle("AI Super Resolution", isOn: $aiImageProcessing)
 
                     if !CoreMLImageProcessor.shared.modelAvailable {
-                        Text("AI超解像: モデル未検出").font(.caption2).foregroundStyle(.secondary)
+                        Text("AI Super-Resolution: Model not found").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
 
@@ -329,34 +329,34 @@ struct SettingsView: View {
                 animatedPlaybackSection
 
                 // 7. リアルタイム翻訳
-                Section("リアルタイム翻訳") {
-                    Toggle("翻訳モード", isOn: $translationMode)
-                    Picker("翻訳先（母国語）", selection: $translationLang) {
-                        Text("日本語").tag("ja")
+                Section("Real-time Translation") {
+                    Toggle("Translation Mode", isOn: $translationMode)
+                    Picker("Target Language", selection: $translationLang) {
+                        Text("Japanese").tag("ja")
                         Text("English").tag("en")
-                        Text("中文").tag("zh")
-                        Text("한국어").tag("ko")
+                        Text("Chinese").tag("zh")
+                        Text("Korean").tag("ko")
                     }
-                    Picker("翻訳元（作品の言語）", selection: $translationSourceLang) {
+                    Picker("Source Language", selection: $translationSourceLang) {
                         Text("Auto").tag("auto")
                         Text("English").tag("en")
-                        Text("中文（簡体）").tag("zh-Hans")
-                        Text("中文（繁体）").tag("zh-Hant")
-                        Text("日本語").tag("ja")
-                        Text("한국어").tag("ko")
+                        Text("Chinese (Simplified)").tag("zh-Hans")
+                        Text("Chinese (Traditional)").tag("zh-Hant")
+                        Text("Japanese").tag("ja")
+                        Text("Korean").tag("ko")
                     }
                     HStack {
-                        Text("言語パック"); Spacer()
+                        Text("Language Pack"); Spacer()
                         Text(languagePackStatus()).font(.caption).foregroundStyle(.secondary)
                     }
-                    Button("翻訳キャッシュをリセット", role: .destructive) {
+                    Button("Reset Translation Cache", role: .destructive) {
                         TranslationService.shared.clearCache()
                     }
                 }
 
                 // 8. セキュリティ
-                Section("セキュリティ") {
-                    Toggle("生体認証ロック", isOn: Binding(
+                Section("Security") {
+                    Toggle("Biometric Lock", isOn: Binding(
                         get: { bioLockOn },
                         set: { newValue in
                             if newValue {
@@ -379,13 +379,13 @@ struct SettingsView: View {
                     if PINManager.shared.hasPIN {
                         HStack {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                            Text("PINコード設定済み")
+                            Text("PIN set")
                         }
-                        Button("PINコードを変更") { showPINSetup = true; isPINChange = true }
-                        Button("PINコードを削除", role: .destructive) { PINManager.shared.removePIN() }
+                        Button("Change PIN") { showPINSetup = true; isPINChange = true }
+                        Button("Delete PIN", role: .destructive) { PINManager.shared.removePIN() }
                     } else {
-                        Button("PINコードを設定") { showPINSetup = true; isPINChange = false }
-                        Text("Face ID失敗時のフォールバック認証").font(.caption2).foregroundStyle(.secondary)
+                        Button("Set PIN") { showPINSetup = true; isPINChange = false }
+                        Text("Fallback authentication when Face ID fails").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
 
@@ -395,7 +395,7 @@ struct SettingsView: View {
                         get: { ecoMode.isEnabled },
                         set: { ecoMode.isEnabled = $0 }
                     )) {
-                        Label("ECOモード", systemImage: "leaf.fill")
+                        Label("ECO Mode", systemImage: "leaf.fill")
                     }
                     .tint(.green)
                     if ecoMode.isEnabled {
@@ -404,7 +404,7 @@ struct SettingsView: View {
                             Text("ECO MODE ENABLED").font(.caption.bold()).foregroundStyle(.green)
                         }
                     }
-                    Toggle("iOS低電力モード連動", isOn: Binding(
+                    Toggle("Sync with iOS Low Power Mode", isOn: Binding(
                         get: { ecoMode.linkToLowPower },
                         set: { ecoMode.linkToLowPower = $0 }
                     ))
@@ -416,25 +416,25 @@ struct SettingsView: View {
                 }
 
                 // 操作方法
-                Section("操作方法") {
+                Section("How to Use") {
                     Button {
                         try? Tips.resetDatastore()
                         tipsReset = true
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { tipsReset = false }
                     } label: {
-                        Label("操作ヒントを再表示", systemImage: "lightbulb.fill")
+                        Label("Show Tips Again", systemImage: "lightbulb.fill")
                     }
                     if tipsReset {
-                        Text("次回各画面を開いた時にヒントが表示されます")
+                        Text("Tips will appear next time you open each screen")
                             .font(.caption2).foregroundStyle(.green)
                     }
-                    Text("リーダーの操作方法やお気に入り同期などのヒントを再表示します。")
+                    Text("Re-display reader controls and favorites sync tips.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 高度な設定トグル
                 Section {
-                    Toggle("高度な設定を表示", isOn: $showAdvanced.animation(.easeInOut(duration: 0.3)))
+                    Toggle("Show Advanced Settings", isOn: $showAdvanced.animation(.easeInOut(duration: 0.3)))
                 }
 
                 if showAdvanced {
@@ -444,19 +444,19 @@ struct SettingsView: View {
                     let ehCount = FavoritesCache.shared.load().count
                     let nhCount = NhentaiFavoritesCache.shared.load().count
                     Button { favBackupURL = FavoritesBackup.export() } label: {
-                        Label("バックアップ作成", systemImage: "arrow.down.doc")
+                        Label("Create Backup", systemImage: "arrow.down.doc")
                     }
                     if let backupURL = favBackupURL {
-                        ShareLink(item: backupURL) { Label("エクスポート", systemImage: "square.and.arrow.up") }
+                        ShareLink(item: backupURL) { Label("Export", systemImage: "square.and.arrow.up") }
                         Text(backupURL.lastPathComponent).font(.caption2).foregroundStyle(.green)
                     }
                     Button { showImportPicker = true } label: {
-                        Label("バックアップから復元", systemImage: "arrow.up.doc")
+                        Label("Restore from Backup", systemImage: "arrow.up.doc")
                     }
                     if phoenixImportCount > 0 {
-                        Text("\(phoenixImportCount)件を復元しました").font(.caption2).foregroundStyle(.green)
+                        Text("\(phoenixImportCount) entries restored").font(.caption2).foregroundStyle(.green)
                     }
-                    Text("E-H: \(ehCount)件 / nhentai: \(nhCount)件のインデックスをJSON保存。BANされても手元にデータが残ります。")
+                    Text("Save E-H: \(ehCount) / nhentai: \(nhCount) index entries as JSON. Data is preserved locally even if banned.")
                         .font(.caption2).foregroundStyle(.secondary)
                 } header: {
                     Label("PHOENIX MODE", systemImage: "flame.fill").foregroundStyle(.orange)
@@ -464,87 +464,87 @@ struct SettingsView: View {
 
                 // 2. 自動保存
                 Section {
-                    Toggle("閲覧時自動保存", isOn: $autoSaveOnRead).tint(.blue)
-                    Text("オンライン閲覧した画像を自動的にローカルに保存します。リーダーを閉じた時に保存済みに登録されます。")
+                    Toggle("Auto-save while reading", isOn: $autoSaveOnRead).tint(.blue)
+                    Text("Automatically saves viewed images locally. Registered as saved when the reader is closed.")
                         .font(.caption2).foregroundStyle(.secondary)
                     if autoSaveOnRead {
-                        Label("ストレージ容量にご注意ください", systemImage: "externaldrive.fill")
+                        Label("Please mind storage capacity", systemImage: "externaldrive.fill")
                             .font(.caption2).foregroundStyle(.orange)
                     }
-                } header: { Text("自動保存") }
+                } header: { Text("Auto-save") }
 
                 // 3. 画像処理エンジン
-                Section("画像処理エンジン") {
-                    Picker("エンジン", selection: $useMetalPipeline) {
-                        Text("CIFilter (標準)").tag(false)
-                        Text("Metal (GPU直叩き)").tag(true)
+                Section("Image Processing Engine") {
+                    Picker("Engine", selection: $useMetalPipeline) {
+                        Text("CIFilter (Standard)").tag(false)
+                        Text("Metal (Direct GPU)").tag(true)
                     }
                     .pickerStyle(.segmented)
                     HStack {
-                        Text("現在"); Spacer()
-                        Text(useMetalPipeline ? "Metal Compute Shader" : "CIFilter チェーン").foregroundStyle(.secondary)
+                        Text("Current"); Spacer()
+                        Text(useMetalPipeline ? "Metal Compute Shader" : "CIFilter Chain").foregroundStyle(.secondary)
                     }
                 }
 
                 // 4. 検索
-                Section("検索") {
-                    Toggle("タグ自動翻訳", isOn: Binding(
+                Section("Search") {
+                    Toggle("Auto Tag Translation", isOn: Binding(
                         get: { UserDefaults.standard.bool(forKey: UDKey.tagTranslation) },
                         set: { UserDefaults.standard.set($0, forKey: UDKey.tagTranslation) }
                     )).tint(.blue)
-                    Text("日本語で検索すると自動的にE-Hentaiのタグに変換します（例: 巨乳 → female:big breasts）")
+                    Text("Searching in Japanese converts terms to E-Hentai tags automatically (e.g. 巨乳 → female:big breasts)")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 5. ネットワーク
-                Section("ネットワーク") {
-                    Toggle("モバイルデータでDL許可", isOn: Binding(
+                Section("Network") {
+                    Toggle("Allow download on mobile data", isOn: Binding(
                         get: { NetworkMonitor.shared.allowCellularDownload },
                         set: { NetworkMonitor.shared.allowCellularDownload = $0 }
                     )).tint(.blue)
-                    Text("OFFの場合、WiFi→セルラー切替時に確認ダイアログが表示されます。")
+                    Text("When OFF, a confirmation dialog appears when switching from WiFi to cellular.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 6. デバッグ
-                Section("デバッグ") {
-                    Toggle("デバッグログ", isOn: $debugLogEnabled)
-                    Button("ログを表示") { showLogViewer = true }
+                Section("Debug") {
+                    Toggle("Debug Log", isOn: $debugLogEnabled)
+                    Button("View Logs") { showLogViewer = true }
                     Button("ログをクリア", role: .destructive) { LogManager.shared.clear() }
                     Text("\(LogManager.shared.logs.count)件のログ").font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 7. キャッシュ管理
-                Section("キャッシュ管理") {
-                    HStack { Text("リーダーキャッシュ"); Spacer()
+                Section("Cache Management") {
+                    HStack { Text("Reader cache"); Spacer()
                         Text("\(readerCacheMB)MB / \(maxMB)MB").foregroundStyle(isOverLimit ? .red : .secondary)
                     }
-                    HStack { Text("サムネキャッシュ"); Spacer()
+                    HStack { Text("Thumbnail cache"); Spacer()
                         Text("\(thumbsCacheMB)MB").foregroundStyle(.secondary)
                     }
-                    HStack { Text("動画キャッシュ"); Spacer()
+                    HStack { Text("Video Cache"); Spacer()
                         Text("\(animatedCacheMB)MB").foregroundStyle(.secondary)
                     }
                     if isOverLimit {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                            Text("リーダーキャッシュが上限を超えています").font(.caption).foregroundStyle(.red)
+                            Text("Reader cache exceeds limit").font(.caption).foregroundStyle(.red)
                         }
                     }
-                    Button("リーダーキャッシュを削除", role: .destructive) { showClearConfirm = true }
-                    Button("サムネキャッシュも削除", role: .destructive) { ImageCache.shared.clearThumbsCache(); updateCacheSize() }
-                    Button("動画キャッシュを削除", role: .destructive) { showClearAnimatedConfirm = true }
+                    Button("Delete reader cache", role: .destructive) { showClearConfirm = true }
+                    Button("Delete thumbnail cache too", role: .destructive) { ImageCache.shared.clearThumbsCache(); updateCacheSize() }
+                    Button("Delete Video Cache", role: .destructive) { showClearAnimatedConfirm = true }
                     let dlCount = DownloadManager.shared.downloads.count
-                    HStack { Text("保存済みギャラリー"); Spacer(); Text("\(dlCount)件").foregroundStyle(.secondary) }
-                    Button("全ダウンロードデータを削除", role: .destructive) { showClearDownloads = true }
-                    Button("全データリセット（工場出荷状態）", role: .destructive) { showFullReset = true }
-                    Text("Keychain (ログイン cookie) / 全 DL / キャッシュ / お気に入り / 設定を全消去。新 Mac / 他人への譲渡前に実行。")
+                    HStack { Text("Saved galleries"); Spacer(); Text("\(dlCount) items").foregroundStyle(.secondary) }
+                    Button("Delete all downloads", role: .destructive) { showClearDownloads = true }
+                    Button("Reset All Data (Factory State)", role: .destructive) { showFullReset = true }
+                    Text("Erase Keychain (login cookies) / all downloads / cache / favorites / settings. Run before transferring to a new Mac or another user.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // Phase E1 Step 9 (2026-04-26): DL 保存先選択 (Mac Catalyst のみ)
                 #if targetEnvironment(macCatalyst)
-                Section("DL 保存先 (Mac)") {
+                Section("Download folder (Mac)") {
                     HStack(spacing: 8) {
                         Image(systemName: "tray.and.arrow.down.fill")
                             .foregroundStyle(.secondary)
@@ -557,12 +557,12 @@ struct SettingsView: View {
                                     HStack(spacing: 4) {
                                         Image(systemName: "exclamationmark.triangle.fill")
                                             .foregroundStyle(.orange)
-                                        Text("NAS 未接続、デフォルトに fallback 中")
+                                        Text("NAS not connected, using the default")
                                             .font(.caption2).foregroundStyle(.orange)
                                     }
                                 }
                             } else {
-                                Text("デフォルト (~/Documents/EhViewer/downloads)")
+                                Text("Default (~/Documents/EhViewer/downloads)")
                                     .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
@@ -571,24 +571,24 @@ struct SettingsView: View {
                         folderPickerKind = .dlSaveDest
                         showFolderPicker = true
                     } label: {
-                        Label("変更...", systemImage: "folder.badge.gearshape")
+                        Label("Change...", systemImage: "folder.badge.gearshape")
                     }
                     if externalFolders.dlSaveDestinationDisplayPath != nil {
-                        Button("デフォルトに戻す", role: .destructive) {
+                        Button("Reset to default", role: .destructive) {
                             externalFolders.clearDLSaveDestination()
                             showDLSaveDestRestart = true
                         }
                     }
-                    Text("新規 DL のみ新パスへ。既存 DL は旧パスに残ります (移動なし)。設定変更後はアプリ再起動で反映。")
+                    Text("Only new downloads go to the new path. Existing downloads stay where they are (not moved). Restart the app to apply.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 #endif
 
                 // Phase E1 (2026-04-26): 外部参照フォルダ (Mac Catalyst のみ表示)
                 #if targetEnvironment(macCatalyst)
-                Section("外部参照フォルダ (Mac)") {
+                Section("External folders (Mac)") {
                     if externalFolders.folders.isEmpty {
-                        Text("登録なし")
+                        Text("None added")
                             .font(.caption).foregroundStyle(.secondary)
                     } else {
                         ForEach(externalFolders.folders) { folder in
@@ -617,7 +617,7 @@ struct SettingsView: View {
                                 Button(role: .destructive) {
                                     externalFolders.remove(id: folder.id)
                                 } label: {
-                                    Label("削除", systemImage: "trash")
+                                    Label("Delete", systemImage: "trash")
                                 }
                             }
                         }
@@ -626,22 +626,22 @@ struct SettingsView: View {
                         folderPickerKind = .externalFolder
                         showFolderPicker = true
                     } label: {
-                        Label("フォルダを追加...", systemImage: "plus.circle")
+                        Label("Add folder...", systemImage: "plus.circle")
                     }
-                    Text("NAS 等の外部フォルダを参照型でライブラリに追加。実体コピーせず、Cort:EX 側ストレージは消費しません。")
+                    Text("Adds external folders such as a NAS to the library by reference. Files aren't copied, so no Cort:EX storage is used.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 #endif
 
                 // 8. ベンチマーク
-                Section("ベンチマーク") {
-                    Button("ベンチマーク実行") { showBenchmark = true }
-                    Text("CIFilter vs Metal の処理速度を計測します。").font(.caption2).foregroundStyle(.secondary)
+                Section("Benchmark") {
+                    Button("Run Benchmark") { showBenchmark = true }
+                    Text("Measures CIFilter vs Metal processing speed.").font(.caption2).foregroundStyle(.secondary)
                 }
 
                 // 9. SAFETY MODE (最下部)
                 Section {
-                    Toggle("セーフティモード", isOn: Binding(
+                    Toggle("Safety Mode", isOn: Binding(
                         get: { safetyMode.isEnabled },
                         set: { newValue in
                             if newValue {
@@ -654,108 +654,108 @@ struct SettingsView: View {
                     if !safetyMode.isEnabled {
                         HStack {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                            Text("セーフティモード OFF — BAN リスクあり").font(.caption.bold()).foregroundStyle(.red)
+                            Text("Safety Mode OFF — BAN risk").font(.caption.bold()).foregroundStyle(.red)
                         }
                     } else {
                         HStack {
                             Image(systemName: "checkmark.shield.fill").foregroundStyle(.green)
-                            Text("セーフティモード ON — BAN 予防機能が有効").font(.caption.bold()).foregroundStyle(.green)
+                            Text("Safety Mode ON — BAN prevention enabled").font(.caption.bold()).foregroundStyle(.green)
                         }
                     }
                     Text("""
-                    セーフティモード ON 時の動作:
-                    • サムネ並列接続: 6 (OFF: 20)
-                    • サムネ prefetch: 50 件上限 (OFF: 100)
-                    • DL URL 解決: 50 画面毎に 60s cooldown
-                    • fetchThumbData に BAN 検知
-                    • 全ネットワークに 2s delay 適用
+                    With Safety Mode ON:
+                    • Parallel thumbnail connections: 6 (OFF: 20)
+                    • Thumbnail prefetch: up to 50 (OFF: 100)
+                    • Download URL resolving: 60s cooldown every 50 screens
+                    • Ban detection in fetchThumbData
+                    • 2s delay on all network requests
 
-                    画像 DL 本体 (H@H 経由) はモードに関わらず通常速度を維持。
+                    Image downloads themselves (via H@H) keep normal speed in either mode.
                     """).font(.caption2).foregroundStyle(.secondary)
                 } header: {
                     if !safetyMode.isEnabled {
-                        Label("セーフティモード", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
-                    } else { Text("セーフティモード") }
+                        Label("Safety Mode", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    } else { Text("Safety Mode") }
                 }
 
                 } // end advanced settings
             }
-            .navigationTitle("設定")
+            .navigationTitle("Settings")
             .onAppear {
                 updateCacheSize()
             }
-            .alert("リーダーキャッシュを削除", isPresented: $showClearConfirm) {
-                Button("削除", role: .destructive) {
+            .alert("Delete reader cache", isPresented: $showClearConfirm) {
+                Button("Delete", role: .destructive) {
                     ImageCache.shared.clearReaderCache()
                     updateCacheSize()
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("リーダーキャッシュ(\(readerCacheMB)MB)を削除しますか？サムネキャッシュは残ります。")
+                Text("Delete reader cache (\(readerCacheMB)MB)? Thumbnail cache will remain.")
             }
-            .alert("動画キャッシュを削除", isPresented: $showClearAnimatedConfirm) {
-                Button("削除", role: .destructive) {
+            .alert("Delete Video Cache", isPresented: $showClearAnimatedConfirm) {
+                Button("Delete", role: .destructive) {
                     WebPToMP4Converter.clearAnimatedCache()
                     updateCacheSize()
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("変換済みMP4キャッシュ(\(animatedCacheMB)MB)を削除しますか？次回リーダー表示時に再変換されます。")
+                Text("Delete the converted MP4 cache (\(animatedCacheMB)MB)? It will be reconverted on next reader open.")
             }
-            .alert("ダウンロードデータを削除", isPresented: $showClearDownloads) {
-                Button("全て削除", role: .destructive) {
+            .alert("Delete download data", isPresented: $showClearDownloads) {
+                Button("Delete all", role: .destructive) {
                     let dm = DownloadManager.shared
                     for gid in dm.downloads.keys {
                         dm.deleteDownload(gid: gid)
                     }
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("全てのダウンロード済みギャラリーとメタデータを削除しますか？")
+                Text("Delete all downloaded galleries and metadata?")
             }
-            .alert("全データをリセット", isPresented: $showFullReset) {
-                Button("全削除", role: .destructive) { performFullReset() }
-                Button("キャンセル", role: .cancel) {}
+            .alert("Reset All Data", isPresented: $showFullReset) {
+                Button("Delete All", role: .destructive) { performFullReset() }
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Keychain (ログイン cookie)、全ダウンロード、全キャッシュ、お気に入り、設定を全て削除します。この操作は取り消せません。")
+                Text("All Keychain (login cookies), downloads, caches, favorites, and settings will be deleted. This operation cannot be undone.")
             }
-            .alert("お気に入り全件再取得", isPresented: $showFullRefresh) {
-                Button("実行") {
+            .alert("Reload all favorites", isPresented: $showFullRefresh) {
+                Button("Execute") {
                     Task { await favVM.fullRefreshFromServer() }
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("サーバーから全ページ取得します。BANされる可能性があります。続行しますか？")
+                Text("Fetch all pages from server. May cause BAN. Continue?")
             }
-            .alert("動画ギャラリーのモード選択をリセット", isPresented: $showAnimationModeResetConfirm) {
-                Button("リセット", role: .destructive) {
+            .alert("Reset Animated Gallery Mode Choices", isPresented: $showAnimationModeResetConfirm) {
+                Button("Reset", role: .destructive) {
                     DownloadManager.shared.resetAllReaderModeOverrides()
                     UserDefaults.standard.set(true, forKey: UDKey.animationDialogDontAskDefault)
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("動画 WebP を含む全ギャラリーで保存した「横/縦」選択を削除します。次回 Reader 起動時に再度ダイアログが表示されます。")
+                Text("All saved horizontal/vertical choices for galleries containing animated WebP will be deleted. The dialog will appear again the next time you open the reader.")
             }
-            .alert("既読履歴を全消去", isPresented: $showReadHistoryClearConfirm) {
-                Button("全消去", role: .destructive) {
+            .alert("Clear read history", isPresented: $showReadHistoryClearConfirm) {
+                Button("Clear all", role: .destructive) {
                     ReadHistoryStore.shared.clearAll()
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("既読記録 \(ReadHistoryStore.shared.count) 件を削除して全て未読表示に戻します。この操作は取り消せません。")
+                Text("Deletes \(ReadHistoryStore.shared.count) read records and marks everything unread. This can't be undone.")
             }
-            .alert("セーフティモードを OFF にしますか？", isPresented: $showDisableSafetyConfirm) {
-                Button("OFF にする (自己責任)", role: .destructive) {
+            .alert("Turn off Safety Mode?", isPresented: $showDisableSafetyConfirm) {
+                Button("Turn OFF (at your own risk)", role: .destructive) {
                     safetyMode.isEnabled = false
                 }
-                Button("ON のまま維持", role: .cancel) {}
+                Button("Keep ON", role: .cancel) {}
             } message: {
-                Text("セーフティモードを OFF にすると BAN 対策ディレイとレート制限が無効化されます。E-Hentai アカウントで BAN を踏むと 1 時間 (2 回目同日は 5 時間) サービスが使えなくなります。\n\n画像本体 DL は影響を受けませんが、サムネ取得・URL 解決・お気に入り取得などで BAN リスクが大幅に増えます。自己責任で進めてください。")
+                Text("Turning Safety Mode off disables the anti-ban delays and rate limits. If your E-Hentai account gets banned, the service is unavailable for 1 hour (5 hours for a second ban the same day).\n\nImage downloads themselves aren't affected, but thumbnails, URL resolving and favorites fetching become much more likely to trigger a ban. Proceed at your own risk.")
             }
             .overlay {
                 if favVM.isLoading {
                     VStack {
-                        ProgressView("お気に入り取得中... \(favVM.totalLoaded)件")
+                        ProgressView("Fetching favorites... \(favVM.totalLoaded)")
                             .padding()
                             .background(.ultraThinMaterial)
                             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -789,7 +789,7 @@ struct SettingsView: View {
         .alert("CORTEX PROTOCOL", isPresented: $showCortexActivation) {
             Button("ACKNOWLEDGE") {}
         } message: {
-            Text(">> HIDDEN SUBSYSTEM UNLOCKED\n>> AGE VERIFICATION: ONLINE\n>> ACCESS LEVEL: ELEVATED\n\n// キャラクター管理に年齢機能が追加されました")
+            Text(">> HIDDEN SUBSYSTEM UNLOCKED\n>> AGE VERIFICATION: ONLINE\n>> ACCESS LEVEL: ELEVATED\n\n// Age features were added to character management")
         }
         .fileImporter(
             isPresented: $showImportPicker,
@@ -824,21 +824,21 @@ struct SettingsView: View {
                         showDLSaveDestRestart = true
                     }
                 } catch {
-                    externalFolderError = "フォルダ登録失敗: \(error)"
+                    externalFolderError = "Failed to add folder: \(error)"
                 }
             case .failure(let error):
-                externalFolderError = "選択失敗: \(error.localizedDescription)"
+                externalFolderError = "Selection failed: \(error.localizedDescription)"
             }
         }
-        .alert("外部フォルダ", isPresented: .constant(externalFolderError != nil)) {
+        .alert("External folder", isPresented: .constant(externalFolderError != nil)) {
             Button("OK") { externalFolderError = nil }
         } message: {
             Text(externalFolderError ?? "")
         }
-        .alert("DL 保存先 変更", isPresented: $showDLSaveDestRestart) {
+        .alert("Change download folder", isPresented: $showDLSaveDestRestart) {
             Button("OK") { showDLSaveDestRestart = false }
         } message: {
-            Text("変更を反映するにはアプリを再起動してください (Cmd+Q → 再 open)。")
+            Text("Restart the app to apply the change (Cmd+Q, then reopen).")
         }
     }
 
@@ -893,18 +893,18 @@ struct SettingsView: View {
             if nhLoggedIn {
                 HStack {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.orange)
-                    Text("ログイン済み")
+                    Text("Logged in")
                 }
-                Button("ログアウト", role: .destructive) {
+                Button("Logout", role: .destructive) {
                     NhentaiCookieManager.clearCookies()
                     nhLoggedIn = false
                 }
             } else {
                 HStack {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                    Text("未ログイン")
+                    Text("Not logged in")
                 }
-                Button("nhentaiにログイン") { showNhLogin = true }
+                Button("Log in to nhentai") { showNhLogin = true }
             }
 
             // CDN Cloudflare認証（画像DLに必要）
@@ -912,9 +912,9 @@ struct SettingsView: View {
             HStack {
                 Image(systemName: hasCf ? "shield.checkered" : "exclamationmark.shield")
                     .foregroundStyle(hasCf ? .green : .orange)
-                Text(hasCf ? "CDN認証済み" : "CDN未認証")
+                Text(hasCf ? "CDN Verified" : "CDN Not Verified")
             }
-            Button("CDN認証（画像DL用）") { showNhCDNVerify = true }
+            Button("CDN Auth (for image DL)") { showNhCDNVerify = true }
                 .foregroundColor(hasCf ? .secondary : .orange)
         }
 
@@ -926,19 +926,19 @@ struct SettingsView: View {
 
     private var nhCredentialsSection: some View {
         Section {
-            TextField("ユーザー名 or メール", text: $nhUsername)
+            TextField("Username or email", text: $nhUsername)
                 .textContentType(.username)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
 
             HStack {
                 if showPasswordField {
-                    TextField("パスワード", text: $nhPassword)
+                    TextField("Password", text: $nhPassword)
                         .textContentType(.password)
                         .autocapitalization(.none)
                         .disableAutocorrection(true)
                 } else {
-                    SecureField("パスワード", text: $nhPassword)
+                    SecureField("Password", text: $nhPassword)
                         .textContentType(.password)
                 }
                 Button {
@@ -951,7 +951,7 @@ struct SettingsView: View {
             }
 
             HStack(spacing: 12) {
-                Button(nhCredSaved ? "保存済み ✓" : "保存") {
+                Button(nhCredSaved ? "Saved ✓" : "Save") {
                     KeychainService.save(key: "nh_username", value: nhUsername)
                     KeychainService.save(key: "nh_password", value: nhPassword)
                     nhCredSaved = true
@@ -960,7 +960,7 @@ struct SettingsView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(nhUsername.isEmpty && nhPassword.isEmpty)
 
-                Button("クリア", role: .destructive) {
+                Button("Clear", role: .destructive) {
                     KeychainService.delete(key: "nh_username")
                     KeychainService.delete(key: "nh_password")
                     nhUsername = ""
@@ -976,21 +976,21 @@ struct SettingsView: View {
                 Button {
                     UIPasteboard.general.string = nhUsername
                 } label: {
-                    Label("ユーザー名をコピー", systemImage: "doc.on.doc")
+                    Label("Copy Username", systemImage: "doc.on.doc")
                 }
             }
             if !nhPassword.isEmpty {
                 Button {
                     UIPasteboard.general.string = nhPassword
                 } label: {
-                    Label("パスワードをコピー", systemImage: "key")
+                    Label("Copy Password", systemImage: "key")
                 }
             }
             #endif
         } header: {
-            Text("nhentai ログイン情報")
+            Text("nhentai login info")
         } footer: {
-            Text("保存するとログイン画面を開いた時にフォームへ自動入力されます。Cloudflare突破とログインボタン押下は手動です。")
+            Text("When saved, fields are auto-filled when the login screen opens. Cloudflare bypass and pressing the login button are manual.")
                 .font(.caption2)
         }
     }
@@ -1002,17 +1002,17 @@ struct SettingsView: View {
         switch src {
         case "auto": srcName = "Auto"
         case "en": srcName = "English"
-        case "zh-Hans": srcName = "中文(簡)"
-        case "zh-Hant": srcName = "中文(繁)"
-        case "ja": srcName = "日本語"
+        case "zh-Hans": srcName = "Chinese (Simplified)"
+        case "zh-Hant": srcName = "Chinese (Traditional)"
+        case "ja": srcName = "Japanese"
         case "ko": srcName = "한국어"
         default: srcName = src
         }
         let tgtName: String
         switch tgt {
         case "en": tgtName = "English"
-        case "zh": tgtName = "中文"
-        case "ja": tgtName = "日本語"
+        case "zh": tgtName = "Chinese"
+        case "ja": tgtName = "Japanese"
         case "ko": tgtName = "한국어"
         default: tgtName = tgt
         }
@@ -1132,12 +1132,12 @@ struct CharacterCensusView: View {
                     if isAnalyzing {
                         HStack {
                             ProgressView().tint(.cyan)
-                            Text("E-Hentai APIからタグ取得中...")
+                            Text("Fetching tags from E-Hentai API...")
                                 .font(.caption2.monospaced())
                                 .foregroundStyle(.cyan)
                         }
                     }
-                    Text("E-H: \(ehTagCount)件にキャラタグ / nh: \(nhTagCount)件にキャラタグ")
+                    Text("E-H: \(ehTagCount) char-tagged / nh: \(nhTagCount) char-tagged")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                 }
@@ -1247,7 +1247,7 @@ struct CharacterCensusView: View {
                         .font(.caption.monospaced())
                 }
             }
-            .searchable(text: $searchText, prompt: "キャラクター検索")
+            .searchable(text: $searchText, prompt: "Character Search")
             .navigationTitle("CHARACTER CENSUS")
             .navigationBarTitleDisplayMode(.inline)
             .task(id: stats.count) {
@@ -1278,7 +1278,7 @@ struct CharacterCensusView: View {
                         }
                         // リセット
                         if !ages.isEmpty {
-                            Button("リセット") { showResetConfirm = true }
+                            Button("Reset") { showResetConfirm = true }
                                 .foregroundStyle(.red)
                         }
                     }
@@ -1289,11 +1289,11 @@ struct CharacterCensusView: View {
                     importAges(from: url)
                 }
             }
-            .alert("年齢データをリセット", isPresented: $showResetConfirm) {
-                Button("全削除", role: .destructive) { ages.removeAll() }
-                Button("キャンセル", role: .cancel) {}
+            .alert("Reset Age Data", isPresented: $showResetConfirm) {
+                Button("Delete All", role: .destructive) { ages.removeAll() }
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("登録済みの年齢データ(\(ages.count)件)を全て削除しますか？")
+                Text("Delete all registered age data (\(ages.count) entries)?")
             }
             .sheet(item: $cortexSearchURL) { url in
                 InAppBrowserView(url: url)
@@ -1393,7 +1393,7 @@ struct CharacterWorksView: View {
                 }
 
                 if ehWorks.isEmpty && nhWorks.isEmpty {
-                    Text("作品が見つかりません")
+                    Text("Gallery not found")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1401,7 +1401,7 @@ struct CharacterWorksView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
+                    Button("Close") { dismiss() }
                 }
             }
             .sheet(item: $selectedEhGallery) { gallery in
@@ -1412,7 +1412,7 @@ struct CharacterWorksView: View {
                         }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("閉じる") { selectedEhGallery = nil }
+                                Button("Close") { selectedEhGallery = nil }
                             }
                         }
                 }

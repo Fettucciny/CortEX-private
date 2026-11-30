@@ -77,7 +77,7 @@ struct WallpaperView: View {
                 }
                 .frame(width: pSize.width, height: pSize.height)
             } else {
-                ProgressView("読み込み中...")
+                ProgressView("Loading...")
                     .tint(.white).foregroundStyle(.white)
             }
 

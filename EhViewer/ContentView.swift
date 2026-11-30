@@ -109,16 +109,16 @@ struct ContentView: View {
             guard ext == "cortex" || ext == "zip" else { return }
             // 大容量 ZIP は数秒かかる → main thread ブロックで watchdog kill 回避のため
             // background thread へ逃がす。import 中は toast で進行中を示す
-            importToast = "インポート中..."
+            importToast = "Importing..."
             LogManager.shared.log("Export", "onOpenURL: start import url=\(url.lastPathComponent)")
             Task.detached(priority: .userInitiated) {
                 let result = GalleryExporter.importFromZip(url: url)
                 await MainActor.run {
                     if result != nil {
-                        importToast = "インポート完了"
+                        importToast = "Import complete"
                         withAnimation { selectedTab = 3 }
                     } else {
-                        importToast = "インポート失敗"
+                        importToast = "Import failed"
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { importToast = nil }
                 }
@@ -196,7 +196,7 @@ struct ContentView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "wifi.slash")
                         .font(.caption2)
-                    Text("オフライン")
+                    Text("Offline")
                         .font(.caption2.bold())
                 }
                 .foregroundStyle(.white)
@@ -210,14 +210,14 @@ struct ContentView: View {
                 .animation(.easeOut(duration: 0.3), value: networkMonitor.showOfflineBanner)
             }
         }
-        .alert("モバイルデータ通信", isPresented: $networkMonitor.showCellularPrompt) {
-            Button("続行") { networkMonitor.allowCellularDownload = true }
-            Button("停止") { }
-            Button("常に許可") {
+        .alert("Mobile Data", isPresented: $networkMonitor.showCellularPrompt) {
+            Button("Continue") { networkMonitor.allowCellularDownload = true }
+            Button("Stop") { }
+            Button("Always Allow") {
                 networkMonitor.allowCellularDownload = true
             }
         } message: {
-            Text("WiFiが切断されました。モバイルデータでダウンロードを続けますか？")
+            Text("WiFi disconnected. Continue downloading on mobile data?")
         }
         .onAppear {
             showLockScreen = !bioAuth.isUnlocked
@@ -306,29 +306,29 @@ struct ContentView: View {
         #else
         TabView(selection: $selectedTab) {
             GalleryListView(authVM: authVM)
-                .tabItem { Label("ギャラリー", systemImage: "photo.on.rectangle.angled") }
+                .tabItem { Label("Gallery", systemImage: "photo.on.rectangle.angled") }
                 .tag(0)
             FavoritesView(authVM: authVM)
-                .tabItem { Label("お気に入り", systemImage: "heart.fill") }
+                .tabItem { Label("Favorites", systemImage: "heart.fill") }
                 .tag(1)
             ForYouView()
                 .tabItem { Label("For You", systemImage: "sparkles") }
                 .tag(2)
             DownloadsView()
-                .tabItem { Label("ライブラリ", systemImage: "books.vertical.fill") }
+                .tabItem { Label("Library", systemImage: "books.vertical.fill") }
                 .badge(downloadManager.activeDownloadCount)
                 .tag(3)
             HistoryView()
-                .tabItem { Label("履歴", systemImage: "clock.arrow.circlepath") }
+                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
                 .tag(4)
             CharacterManagementTab()
-                .tabItem { Label("お気に入りキャラクター管理", systemImage: "person.2.fill") }
+                .tabItem { Label("Favorite Character Management", systemImage: "person.2.fill") }
                 .tag(5)
             SettingsView(authVM: authVM)
-                .tabItem { Label("設定", systemImage: "gearshape.fill") }
+                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
                 .tag(6)
             WishlistView()
-                .tabItem { Label("ウィッシュリスト", systemImage: "bookmark.fill") }
+                .tabItem { Label("Wishlist", systemImage: "bookmark.fill") }
                 .tag(7)
         }
         .sheet(isPresented: $authVM.showingLogin) {
@@ -443,7 +443,7 @@ struct ContentView: View {
 
     private static func greeting() -> String {
         let hour = Calendar.current.component(.hour, from: Date())
-        let lang = Locale.current.language.languageCode?.identifier ?? "en"
+        let lang = "en"  // English build: always English greetings
         let table = greetingTable(lang: lang)
         let key: Int
         switch hour {
@@ -567,7 +567,7 @@ struct ContentView: View {
         switch context.biometryType {
         case .faceID: return "Face ID"
         case .touchID: return "Touch ID"
-        default: return "パスコード"
+        default: return "Passcode"
         }
     }
 
@@ -591,7 +591,7 @@ struct ContentView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
             } else if bioAuth.authFailed {
-                Text("認証に失敗しました")
+                Text("Authentication failed")
                     .font(.caption).foregroundStyle(.red)
             }
 
@@ -600,7 +600,7 @@ struct ContentView: View {
                     Button {
                         bioAuth.showPINInput = true
                     } label: {
-                        Label("PINで解除", systemImage: "lock.fill")
+                        Label("Unlock with PIN", systemImage: "lock.fill")
                             .font(.headline).padding()
                             .frame(maxWidth: 240)
                             .background(.blue).foregroundStyle(.white)
@@ -611,7 +611,7 @@ struct ContentView: View {
                 Button {
                     bioAuth.authenticate()
                 } label: {
-                    Label(bioAuth.authFailed ? "\(biometryName)で再試行" : "ロックを解除", systemImage: biometryIcon)
+                    Label(bioAuth.authFailed ? "Retry with \(biometryName)" : "Unlock", systemImage: biometryIcon)
                         .font(.subheadline).padding(.vertical, 10)
                         .frame(maxWidth: 240)
                         .background(bioAuth.authFailed ? Color.gray.opacity(0.15) : .blue)
@@ -629,7 +629,7 @@ struct ContentView: View {
             if pinManager.isLockedOut {
                 lockoutView
             } else {
-                PINInputView(title: "PINを入力") { pin in
+                PINInputView(title: "Enter PIN") { pin in
                     if pinManager.verify(pin) {
                         bioAuth.pinVerified()
                     } else {
@@ -643,7 +643,7 @@ struct ContentView: View {
                 .id(pinInputID)
 
                 if pinManager.failedAttempts > 0 {
-                    Text("PINが違います（残り\(3 - pinManager.failedAttempts)回）")
+                    Text("Wrong PIN (\(3 - pinManager.failedAttempts) attempts left)")
                         .font(.caption).foregroundStyle(.red)
                 }
             }
@@ -659,7 +659,7 @@ struct ContentView: View {
                 Button {
                     bioAuth.retryFaceID()
                 } label: {
-                    Label("\(biometryName)で再試行", systemImage: biometryIcon)
+                    Label("Retry with \(biometryName)", systemImage: biometryIcon)
                         .font(.subheadline).padding(.vertical, 10)
                         .frame(maxWidth: 240)
                         .background(Color.gray.opacity(0.15))
@@ -676,10 +676,10 @@ struct ContentView: View {
                 .font(.system(size: 50))
                 .foregroundStyle(.red)
 
-            Text("PINロック中")
+            Text("PIN Locked")
                 .font(.title3).fontWeight(.semibold)
 
-            Text("\(pinManager.lockoutRemaining)秒後に再試行できます")
+            Text("Retry in \(pinManager.lockoutRemaining) seconds")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -772,13 +772,13 @@ struct CatalystTabBar: View {
     let activeDownloadCount: Int
 
     private let tabs: [(tag: Int, title: String, icon: String)] = [
-        (0, "ギャラリー", "photo.on.rectangle.angled"),
-        (1, "お気に入り", "heart.fill"),
+        (0, "Gallery", "photo.on.rectangle.angled"),
+        (1, "Favorites", "heart.fill"),
         (2, "For You", "sparkles"),
-        (3, "ライブラリ", "books.vertical.fill"),
-        (4, "履歴", "clock.arrow.circlepath"),
-        (5, "お気に入りキャラクター管理", "person.2.fill"),
-        (6, "設定", "gearshape.fill"),
+        (3, "Library", "books.vertical.fill"),
+        (4, "History", "clock.arrow.circlepath"),
+        (5, "Favorite Character Management", "person.2.fill"),
+        (6, "Settings", "gearshape.fill"),
     ]
 
     var body: some View {

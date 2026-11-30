@@ -13,7 +13,7 @@ struct EhExHentaiLoginView: View {
     @ObservedObject var authVM: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var phase: Phase = .login
-    @State private var statusText: String = "e-hentai.org にログインしてください"
+    @State private var statusText: String = "Please log in at e-hentai.org"
     @State private var canGoBack = false
     @State private var canGoForward = false
     @State private var currentURL: String = "https://e-hentai.org/bounce_login.php"
@@ -73,7 +73,7 @@ struct EhExHentaiLoginView: View {
                     }
                 }
             }
-            .navigationTitle("ブラウザログイン")
+            .navigationTitle("Browser Login")
             #if !targetEnvironment(macCatalyst)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -106,7 +106,7 @@ struct EhExHentaiLoginView: View {
                         Button(role: .destructive) {
                             clearEhCookiesAndReload()
                         } label: {
-                            Label("e-hentai / exhentai cookie をクリア", systemImage: "trash")
+                            Label("Clear e-hentai / exhentai cookies", systemImage: "trash")
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
@@ -164,12 +164,12 @@ struct EhExHentaiLoginView: View {
 
     private var phaseTitle: String {
         switch phase {
-        case .login: return isRelaunched ? "再認証中..." : "e-hentai.org にログイン中"
-        case .relaunching: return "閉じて再起動中..."
-        case .bouncing: return "exhentai.org にアクセス中 (igneous 発行)"
-        case .igneousFailed: return "igneous 取得失敗"
-        case .done: return "cookie 取得完了"
-        case .sadPanda: return "EXhentai アクセス権限がありません"
+        case .login: return isRelaunched ? "Re-authenticating..." : "Logging in to e-hentai.org"
+        case .relaunching: return "Closing and restarting..."
+        case .bouncing: return "Accessing exhentai.org (igneous issuance)"
+        case .igneousFailed: return "igneous Acquisition Failed"
+        case .done: return "Cookies Captured"
+        case .sadPanda: return "No EXhentai access permission"
         }
     }
 
@@ -181,9 +181,9 @@ struct EhExHentaiLoginView: View {
             Image(systemName: "arrow.clockwise.circle")
                 .font(.system(size: 56))
                 .foregroundStyle(.red)
-            Text("igneous 取得失敗")
+            Text("igneous Acquisition Failed")
                 .font(.title3.bold())
-            Text("自動再試行しましたが、igneous cookie が発行されませんでした。\nもう一度試してください (cookie は維持されています)")
+            Text("Retried automatically, but no igneous cookie was issued.\nPlease try again (your cookies are kept).")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -193,7 +193,7 @@ struct EhExHentaiLoginView: View {
                 //  なので EX に再遷移せず、実質死にボタンだった)
                 webViewHolder.coordinator?.restartIgneousBounce()
             } label: {
-                Label("もう一度取得", systemImage: "arrow.clockwise")
+                Label("Fetch again", systemImage: "arrow.clockwise")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -221,7 +221,7 @@ struct EhExHentaiLoginView: View {
             }
             group.notify(queue: .main) {
                 self.phase = .login
-                self.statusText = "cookie クリア完了。再度ログインしてください"
+                self.statusText = "Cookies cleared. Please log in again."
                 webView.load(URLRequest(url: URL(string: "https://e-hentai.org/bounce_login.php")!))
             }
         }
@@ -240,7 +240,7 @@ struct EhExHentaiLoginView: View {
                 authVM.igneous = igneous
             }
             phase = .done
-            statusText = "認証情報フィールドに自動入力しました。\n値を確認して「ログイン」を押してください"
+            statusText = "Filled in the login fields.\nCheck the values and tap 'Log in'."
             LogManager.shared.log("EhAuth", "cookies captured via WebView: member=\(memberID.prefix(4))*** hasPass=\(!passHash.isEmpty) hasIgneous=\(!(igneous?.isEmpty ?? true))")
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
@@ -375,7 +375,7 @@ struct EhExHentaiWebView: UIViewRepresentable {
                         self.hasTriggeredExBounce = true
                         Task { @MainActor in
                             self.parent.phase = .bouncing
-                            self.parent.statusText = "exhentai.org に遷移しています..."
+                            self.parent.statusText = "Navigating to exhentai.org..."
                         }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                             webView.load(URLRequest(url: URL(string: "https://exhentai.org/")!))
@@ -402,7 +402,7 @@ struct EhExHentaiWebView: UIViewRepresentable {
                 if lower.contains("sad panda") || combined.isEmpty || lower.contains("forbidden") {
                     Task { @MainActor in
                         self.parent.phase = .sadPanda
-                        self.parent.statusText = "EXhentai アクセス権限がありません。\nE-Hentai アカウントが ExHentai 対応か確認してください"
+                        self.parent.statusText = "No EXhentai access.\nCheck that your E-Hentai account has ExHentai access."
                     }
                     LogManager.shared.log("EhAuth", "sad panda detected: \(combined.prefix(80))")
                     return
@@ -459,7 +459,7 @@ struct EhExHentaiWebView: UIViewRepresentable {
                         LogManager.shared.log("EhAuth", "igneous not issued after \(self.igneousMaxRetries + 1) attempts, prompting manual retry")
                         Task { @MainActor in
                             self.parent.phase = .igneousFailed
-                            self.parent.statusText = "igneous が発行されませんでした。もう一度試してください"
+                            self.parent.statusText = "igneous was not issued. Please try again."
                         }
                         return
                     }
@@ -467,7 +467,7 @@ struct EhExHentaiWebView: UIViewRepresentable {
                     self.igneousRetryCount += 1
                     LogManager.shared.log("EhAuth", "igneous 未発行 → exhentai.org 再ロード (retry \(self.igneousRetryCount)/\(self.igneousMaxRetries))")
                     Task { @MainActor in
-                        self.parent.statusText = "igneous 再取得中... (\(self.igneousRetryCount)/\(self.igneousMaxRetries))"
+                        self.parent.statusText = "Retrying igneous... (\(self.igneousRetryCount)/\(self.igneousMaxRetries))"
                         webView.load(URLRequest(url: URL(string: "https://exhentai.org/")!))
                     }
                 }
@@ -481,7 +481,7 @@ struct EhExHentaiWebView: UIViewRepresentable {
             igneousRetryCount = 0
             hasCapturedAll = false
             parent.phase = .bouncing
-            parent.statusText = "exhentai.org に再アクセス中 (igneous 発行)"
+            parent.statusText = "Re-accessing exhentai.org (issuing igneous)"
             parent.holder.webView?.load(URLRequest(url: URL(string: "https://exhentai.org/")!))
         }
 

@@ -206,7 +206,7 @@ struct DetailSheetNavStack<Content: View>: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("閉じる", action: dismiss)
+                        Button("Close", action: dismiss)
                     }
                 }
         }

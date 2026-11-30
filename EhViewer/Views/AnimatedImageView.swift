@@ -714,7 +714,7 @@ struct BoomerangWebPView: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("再生")
+                .accessibilityLabel("Play")
             }
             // プリロード中オーバーレイ: プログレスバー + パーセント + キャンセル。
             // キャンセル = coordinator.toggle で isPlaying 外す → task 再実行で Task.isCancelled → 終了。
@@ -724,13 +724,13 @@ struct BoomerangWebPView: View {
                         .progressViewStyle(.linear)
                         .tint(.white)
                         .frame(maxWidth: 220)
-                    Text("プリロード中 \(Int(preloadProgress * 100))%")
+                    Text("Preloading \(Int(preloadProgress * 100))%")
                         .font(.caption)
                         .foregroundStyle(.white)
                     Button {
                         coordinator.toggle(pageKey)
                     } label: {
-                        Text("キャンセル")
+                        Text("Cancel")
                             .font(.caption)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 16)
@@ -758,7 +758,7 @@ struct BoomerangWebPView: View {
                         LogManager.shared.log("Anim", "choppy preload ACCEPTED key=\(readerID)#\(pageIndex)")
                         Task { await runPreload(src, fullPreload: true, prepayEnhance: true) }
                     } label: {
-                        Label("プリロードで滑らかに", systemImage: "bolt.fill")
+                        Label("Smooth playback with preloading", systemImage: "bolt.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 12)

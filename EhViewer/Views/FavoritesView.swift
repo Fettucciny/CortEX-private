@@ -26,7 +26,7 @@ struct FavoritesView: View {
         NavigationStack(path: $navPathBox.path) {
             VStack(spacing: 0) {
                 // ソース切替
-                Picker("ソース", selection: $favSource) {
+                Picker("Source", selection: $favSource) {
                     Text("nhentai").tag(GallerySource.nhentai)
                     Text("E-Hentai").tag(GallerySource.ehentai)
                 }
@@ -41,17 +41,17 @@ struct FavoritesView: View {
                 // ステータスバー
                 HStack {
                     if !viewModel.galleries.isEmpty || viewModel.isFromCache {
-                        Text("\(viewModel.totalLoaded)件")
+                        Text("\(viewModel.totalLoaded) items")
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
                         if viewModel.isFromCache {
-                            Text("(キャッシュ)")
+                            Text("(Cache)")
                                 .font(.caption)
                                 .foregroundStyle(.orange)
                         }
 
-                        Text("更新: \(viewModel.lastUpdatedText)")
+                        Text("Updated: \(viewModel.lastUpdatedText)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -61,7 +61,7 @@ struct FavoritesView: View {
                     if viewModel.isLoading {
                         ProgressView()
                             .scaleEffect(0.6)
-                        Text("取得中...")
+                        Text("Loading...")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -81,7 +81,7 @@ struct FavoritesView: View {
                             }
                         }
                     } label: {
-                        Label("並替", systemImage: "arrow.up.arrow.down")
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
                             .font(.caption)
                     }
 
@@ -123,18 +123,18 @@ struct FavoritesView: View {
                     if viewModel.galleries.isEmpty && !viewModel.isLoading {
                         ContentUnavailableView {
                             Label(
-                                viewModel.searchText.isEmpty ? "お気に入りがありません" : "検索結果なし",
+                                viewModel.searchText.isEmpty ? "No favorites" : "No results",
                                 systemImage: viewModel.searchText.isEmpty ? "heart.slash" : "magnifyingglass"
                             )
                         } description: {
                             if let error = viewModel.errorMessage {
                                 Text(error)
                             } else if !authVM.isLoggedIn {
-                                Text("ログインしてください")
+                                Text("Please log in")
                             } else if viewModel.totalLoaded == 0 {
-                                Text("↻ ボタンでサーバーから取得")
+                                Text("Tap ↻ to fetch from server")
                             } else if !viewModel.searchText.isEmpty {
-                                Text("「\(viewModel.searchText)」に一致するお気に入りがありません")
+                                Text("No favorites matching \"\(viewModel.searchText)\"")
                             }
                         }
                     }
@@ -156,7 +156,7 @@ struct FavoritesView: View {
 
                 } // end E-Hentai else
             }
-            .navigationTitle("お気に入り")
+            .navigationTitle("Favorites")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(tabBarHidden ? .hidden : .visible, for: .tabBar)
@@ -186,7 +186,7 @@ struct FavoritesView: View {
                 }
             }
             #endif
-            .searchable(text: $searchText, prompt: "お気に入り内を検索...")
+            .searchable(text: $searchText, prompt: "Search favorites...")
             .onChange(of: searchText) {
                 if favSource == .ehentai {
                     viewModel.searchText = searchText
@@ -218,7 +218,7 @@ struct FavoritesView: View {
             }
             .overlay {
                 if viewModel.isLoading && viewModel.galleries.isEmpty {
-                    ProgressView("サーバーから取得中...")
+                    ProgressView("Loading from server...")
                 }
                 if let g = previewEhGallery {
                     let host: GalleryHost = authVM.isLoggedIn ? .exhentai : .ehentai
@@ -285,17 +285,17 @@ struct FavoritesView: View {
             // ステータスバー
             if !nhFavorites.isEmpty || nhFavCache.hasCachedData {
                 HStack {
-                    Text("\(nhFavorites.count)件")
+                    Text("\(nhFavorites.count) items")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
                     if !isLoadingNh && nhFavCache.hasCachedData {
-                        Text("(キャッシュ)")
+                        Text("(Cache)")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
 
-                    Text("更新: \(nhFavCache.lastUpdatedText)")
+                    Text("Updated: \(nhFavCache.lastUpdatedText)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -304,7 +304,7 @@ struct FavoritesView: View {
                     if isLoadingNh {
                         ProgressView()
                             .scaleEffect(0.6)
-                        Text("取得中...")
+                        Text("Loading...")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -323,7 +323,7 @@ struct FavoritesView: View {
                             }
                         }
                     } label: {
-                        Label("並替", systemImage: "arrow.up.arrow.down")
+                        Label("Sort", systemImage: "arrow.up.arrow.down")
                             .font(.caption)
                     }
 
@@ -345,7 +345,7 @@ struct FavoritesView: View {
             if isLoadingNh && nhFavorites.isEmpty {
                 VStack {
                     Spacer()
-                    ProgressView("nhentaiお気に入りを同期中...")
+                    ProgressView("Syncing nhentai favorites...")
                     Spacer()
                 }
             } else if nhFavorites.isEmpty {
@@ -353,7 +353,7 @@ struct FavoritesView: View {
                     Spacer()
                     if NhentaiCookieManager.isLoggedIn() {
                         ContentUnavailableView {
-                            Label("nhentaiのお気に入りがありません", systemImage: "heart")
+                            Label("No nhentai favorites", systemImage: "heart")
                         } description: {
                             if let error = nhErrorMessage {
                                 Text(error)
@@ -362,15 +362,15 @@ struct FavoritesView: View {
                             Button {
                                 Task { await syncNhFavorites() }
                             } label: {
-                                Label("サーバーから同期", systemImage: "arrow.clockwise")
+                                Label("Sync from Server", systemImage: "arrow.clockwise")
                             }
                             .buttonStyle(.borderedProminent)
                         }
                     } else {
                         ContentUnavailableView {
-                            Label("nhentai未ログイン", systemImage: "person.crop.circle.badge.exclamationmark")
+                            Label("nhentai Not Logged In", systemImage: "person.crop.circle.badge.exclamationmark")
                         } description: {
-                            Text("設定からnhentaiにログインしてください")
+                            Text("Please log in to nhentai from Settings")
                         }
                     }
                     Spacer()
@@ -484,7 +484,7 @@ struct FavoritesView: View {
             // キャッシュを破壊せずに失敗表示だけする
             if ids.isEmpty && !cachedSnapshot.isEmpty {
                 LogManager.shared.log("nhFav", "sync returned 0 IDs but cache has \(cachedSnapshot.count) items - preserving cache")
-                nhErrorMessage = "同期に失敗しました（キャッシュを維持しています）"
+                nhErrorMessage = "Sync failed (keeping cached favorites)"
                 nhFavorites = cachedSnapshot
                 nhSyncedIds = []  // 失敗なのでチェックマーク全削除
                 isLoadingNh = false
@@ -529,7 +529,7 @@ struct FavoritesView: View {
             #endif
         } catch {
             // 例外時もキャッシュを破壊せず維持
-            nhErrorMessage = "同期に失敗しました: \(error.localizedDescription)（キャッシュを維持しています）"
+            nhErrorMessage = "Sync failed: \(error.localizedDescription) (keeping cached favorites)"
             nhFavorites = cachedSnapshot
             nhSyncedIds = []  // 失敗なのでチェックマーク全削除
             LogManager.shared.log("nhFav", "sync failed: \(error.localizedDescription) - preserving \(cachedSnapshot.count) cached items")

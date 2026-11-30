@@ -133,11 +133,11 @@ final class NhentaiFavoritesCache: ObservableObject, @unchecked Sendable {
 
     /// 最終更新テキスト
     nonisolated var lastUpdatedText: String {
-        guard let date = lastUpdated() else { return "未取得" }
+        guard let date = lastUpdated() else { return "Not fetched" }
         let diff = Date().timeIntervalSince(date)
-        if diff < 60 { return "たった今" }
-        if diff < 3600 { return "\(Int(diff / 60))分前" }
-        if diff < 86400 { return "\(Int(diff / 3600))時間前" }
-        return "\(Int(diff / 86400))日前"
+        if diff < 60 { return "Just now" }
+        if diff < 3600 { return "\(Int(diff / 60)) min ago" }
+        if diff < 86400 { return "\(Int(diff / 3600)) h ago" }
+        return "\(Int(diff / 86400)) d ago"
     }
 }

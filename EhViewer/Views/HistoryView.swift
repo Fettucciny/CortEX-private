@@ -17,9 +17,9 @@ struct HistoryView: View {
             List {
                 if history.isEmpty {
                     ContentUnavailableView {
-                        Label("閲覧履歴がありません", systemImage: "clock.arrow.circlepath")
+                        Label("No Browsing History", systemImage: "clock.arrow.circlepath")
                     } description: {
-                        Text("ギャラリーを読むと履歴に記録されます")
+                        Text("Galleries you read will be recorded here")
                     }
                 }
 
@@ -57,7 +57,7 @@ struct HistoryView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .background(CardDesign.listBackground.ignoresSafeArea())
-            .navigationTitle("履歴")
+            .navigationTitle("History")
             .toolbar {
                 if !history.isEmpty {
                     ToolbarItem(placement: .automatic) {
@@ -69,13 +69,13 @@ struct HistoryView: View {
                     }
                 }
             }
-            .alert("全履歴を削除", isPresented: $showClearConfirm) {
-                Button("削除", role: .destructive) {
+            .alert("Delete All History", isPresented: $showClearConfirm) {
+                Button("Delete", role: .destructive) {
                     history.clearAll()
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("Cancel", role: .cancel) {}
             } message: {
-                Text("閲覧履歴をすべて削除します。この操作は取り消せません。")
+                Text("Delete all browsing history. This action cannot be undone.")
             }
             .navigationDestination(for: Gallery.self) { gallery in
                 GalleryDetailView(gallery: gallery, host: .exhentai)
@@ -172,7 +172,7 @@ struct HistoryView: View {
                 Text(entry.viewedDate, style: .relative)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                + Text(" 前")
+                + Text(" ago")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -215,7 +215,7 @@ struct HistoryView: View {
                 Text(entry.viewedDate, style: .relative)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                + Text(" 前")
+                + Text(" ago")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

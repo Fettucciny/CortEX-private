@@ -134,7 +134,7 @@ struct LocalReaderView: View {
             VStack(spacing: 4) {
                 Spacer()
                 seekThumbnailStrip
-                Text("中央=決定 / 左右=移動 / 外側=閉じる")
+                Text("Center = select / Left & right = move / Outside = close")
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.7))
                 Spacer().frame(height: 130)
@@ -376,9 +376,9 @@ struct LocalReaderView: View {
             LogManager.shared.log("Route", "ROUTE \(route.rawValue) reader=Local gid=\(meta.gid) pages=\(meta.pageCount) dirSetting=\(readerDirection) forced=\(forcedDirection.map(String.init) ?? "nil")")
             await resolveReaderMode()
         }
-        .confirmationDialog("前回の続きから読みますか？", isPresented: $showResumeDialog, titleVisibility: .visible) {
-            Button("\(pendingResumePage + 1)ページ目から再開") { resumeToBookmark(pendingResumePage) }
-            Button("最初から見る", role: .cancel) { }
+        .confirmationDialog("Continue where you left off?", isPresented: $showResumeDialog, titleVisibility: .visible) {
+            Button("Resume from page \(pendingResumePage + 1)") { resumeToBookmark(pendingResumePage) }
+            Button("Start from the beginning", role: .cancel) { }
         }
         // 田中報告 2026-07-21: 左右綴じでページめくりスワイプが zoom 遷移 (B3) の
         // インタラクティブ dismiss に食われてリーダーが閉じる。横モードのみ無効化し、
@@ -545,12 +545,12 @@ struct LocalReaderView: View {
             }
             #endif
         }
-        .alert("ページジャンプ", isPresented: $showPageJump) {
-            TextField("ページ番号", text: $jumpPageText)
+        .alert("Jump to Page", isPresented: $showPageJump) {
+            TextField("Page number", text: $jumpPageText)
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
-            Button("ジャンプ") {
+            Button("Jump") {
                 if let page = Int(jumpPageText), page >= 1, page <= meta.pageCount {
                     let target = page - 1
                     if abs(target - currentIndex) >= jumpThreshold {
@@ -563,9 +563,9 @@ struct LocalReaderView: View {
                 }
                 jumpPageText = ""
             }
-            Button("キャンセル", role: .cancel) { jumpPageText = "" }
+            Button("Cancel", role: .cancel) { jumpPageText = "" }
         } message: {
-            Text("1〜\(meta.pageCount)のページ番号を入力")
+            Text("Enter page number (1-\(meta.pageCount))")
         }
     }
 
@@ -674,12 +674,12 @@ struct LocalReaderView: View {
                     showControls.toggle()
                 }
             }
-            .alert("ページジャンプ", isPresented: $showPageJump) {
-                TextField("ページ番号", text: $jumpPageText)
+            .alert("Jump to Page", isPresented: $showPageJump) {
+                TextField("Page number", text: $jumpPageText)
                     #if os(iOS)
                     .keyboardType(.numberPad)
                     #endif
-                Button("ジャンプ") {
+                Button("Jump") {
                     if let page = Int(jumpPageText), page >= 1, page <= meta.pageCount {
                         // .scrollPosition(id:) と ScrollViewReader.scrollTo の併用で
                         // scrolledID と実スクロール位置が乖離するため、scrolledID 直接代入に統一。
@@ -697,11 +697,11 @@ struct LocalReaderView: View {
                     }
                     jumpPageText = ""
                 }
-                Button("キャンセル", role: .cancel) {
+                Button("Cancel", role: .cancel) {
                     jumpPageText = ""
                 }
             } message: {
-                Text("1〜\(meta.pageCount)のページ番号を入力")
+                Text("Enter page number (1-\(meta.pageCount))")
             }
             .onChange(of: sliderJumpTarget) { _, target in
                 if let target {
@@ -934,7 +934,7 @@ struct LocalReaderView: View {
                 ProgressView()
                     .scaleEffect(1.2)
                     .tint(.white)
-                Text("ページ \(index + 1) をダウンロード中...")
+                Text("Downloading page \(index + 1)...")
                     .font(.caption)
                     .foregroundStyle(.gray)
                 if let progress = downloadManager.activeDownloads[meta.gid] {
@@ -962,13 +962,13 @@ struct LocalReaderView: View {
                 Image(systemName: "photo")
                     .font(.title)
                     .foregroundStyle(.secondary)
-                Text("ページ \(index + 1) が見つかりません")
+                Text("Page \(index + 1) not found")
                     .font(.caption)
                     .foregroundStyle(.gray)
                 Button {
                     DownloadManager.shared.retryMissingPages(gid: meta.gid)
                 } label: {
-                    Label("再読み込み", systemImage: "arrow.clockwise")
+                    Label("Reload", systemImage: "arrow.clockwise")
                         .font(.footnote.bold())
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -989,55 +989,55 @@ struct LocalReaderView: View {
             HStack {
                 Image(systemName: "slider.horizontal.3")
                     .font(.subheadline)
-                Text("画質設定")
+                Text("Quality Settings")
                     .font(.subheadline.bold())
                 Spacer()
             }
             .foregroundStyle(.white)
 
-            Toggle("無補正モード", isOn: $storedNoFilter)
+            Toggle("No Filter Mode", isOn: $storedNoFilter)
                 .font(.subheadline)
                 .tint(.green)
 
             if !storedNoFilter {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("画質モード")
+                    Text("Quality Mode")
                         .font(.caption)
                         .foregroundStyle(.gray)
-                    Picker("画質モード", selection: $storedDlMode) {
-                        Text("標準").tag(0)
-                        Text("フィルタ").tag(1)
-                        Text("究極画質").tag(2)
+                    Picker("Quality Mode", selection: $storedDlMode) {
+                        Text("Standard").tag(0)
+                        Text("Filter").tag(1)
+                        Text("Ultimate Quality").tag(2)
                     }
                     .pickerStyle(.segmented)
                 }
 
-                Toggle("画像補正フィルタ", isOn: $storedEnhanceFilter)
+                Toggle("Image Enhancement Filter", isOn: $storedEnhanceFilter)
                     .font(.subheadline)
                     .tint(.blue)
 
                 HStack {
-                    Toggle("HDR風補正（カラー作品推奨）", isOn: $storedHDR)
+                    Toggle("HDR-style Enhancement (Recommended for Color Works)", isOn: $storedHDR)
                         .font(.subheadline)
                         .tint(.blue)
                     if storedEnhanceFilter {
-                        Text("(HDR統合済み)")
+                        Text("(HDR integrated)")
                             .font(.caption2)
                             .foregroundStyle(.orange)
                     }
                 }
 
-                Toggle("ノイズ除去", isOn: $storedDenoise)
+                Toggle("Denoise", isOn: $storedDenoise)
                     .font(.subheadline)
                     .tint(.blue)
 
-                Toggle("AI超解像", isOn: $storedAI)
+                Toggle("AI Super Resolution", isOn: $storedAI)
                     .font(.subheadline)
                     .tint(.blue)
             }
 
             // 田中要望 2026-07-11: アプリ設定から移設。再生挙動なので無補正モードとは独立。
-            Toggle("繰り返し再生 (Boomerang)", isOn: $boomerangMode)
+            Toggle("Loop playback (Boomerang)", isOn: $boomerangMode)
                 .font(.subheadline)
                 .tint(.purple)
         }
@@ -1171,7 +1171,7 @@ struct LocalReaderView: View {
                                 .monospacedDigit()
                         }
                     } else {
-                        Text("オフライン")
+                        Text("Offline")
                             .font(.caption2)
                             .foregroundStyle(.green)
                     }
@@ -1255,10 +1255,10 @@ struct LocalReaderView: View {
                 ProgressView(value: Double(jumpPreCacheCurrent), total: Double(max(1, jumpPreCacheTotal)))
                     .progressViewStyle(.linear)
                     .frame(width: 240)
-                Text("ジャンプ先を準備中... \(jumpPreCacheCurrent) / \(jumpPreCacheTotal)")
+                Text("Preparing jump... \(jumpPreCacheCurrent) / \(jumpPreCacheTotal)")
                     .font(.subheadline)
                     .foregroundStyle(.white)
-                Text("タップでキャンセル")
+                Text("Tap to cancel")
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.6))
             }

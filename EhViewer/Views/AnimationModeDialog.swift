@@ -51,16 +51,16 @@ struct AnimationModeDialog: ViewModifier {
                 .foregroundStyle(.orange)
                 .padding(.top, 32)
 
-            Text("動画を含むギャラリー")
+            Text("Gallery Contains Animation")
                 .font(.title2).bold()
 
-            Text("横開きモードでは動画は再生されません。\n縦スクロール表示に切り替えますか？")
+            Text("Videos don't play in horizontal page mode.\nSwitch to vertical scrolling?")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
 
-            Toggle("次回から聞かない", isOn: $dontAskAgain)
+            Toggle("Don't ask again", isOn: $dontAskAgain)
                 .padding(.horizontal, 32)
                 .padding(.top, 8)
 
@@ -70,7 +70,7 @@ struct AnimationModeDialog: ViewModifier {
                     onChoose(.vertical, dontAskAgain)
                     isPresented = false
                 } label: {
-                    Text("縦スクロール")
+                    Text("Vertical Scroll")
                         .font(.body.weight(.semibold))
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
@@ -84,7 +84,7 @@ struct AnimationModeDialog: ViewModifier {
                     onChoose(.horizontal, dontAskAgain)
                     isPresented = false
                 } label: {
-                    Text("横開きで開く")
+                    Text("Open Horizontally")
                         .font(.body)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)

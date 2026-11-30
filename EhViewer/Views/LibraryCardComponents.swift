@@ -94,7 +94,7 @@ struct LibraryCardView<Cover: View>: View {
                 Button(action: onMore) {
                     HStack {
                         Spacer()
-                        Text("続きを見る")
+                        Text("Show more")
                             .font(.subheadline)
                         Image(systemName: "chevron.right")
                             .font(.caption)
@@ -153,8 +153,8 @@ struct LibraryCardView<Cover: View>: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                 HStack(spacing: 4) {
-                    Text("\(meta.pageCount) ページ")
-                    Text("・")
+                    Text("\(meta.pageCount) pages")
+                    Text("·")
                     Text(meta.downloadDate, style: .date)
                     if meta.isNhentai {
                         TintedBadge(text: "NH", color: .orange, font: .system(size: 8, weight: .semibold))
@@ -174,7 +174,7 @@ struct LibraryCardView<Cover: View>: View {
             Spacer(minLength: 8)
 
             Button(action: onRead) {
-                Text("読む")
+                Text("Read")
                     .font(.subheadline.bold())
                     .padding(.horizontal, 18)
                     .padding(.vertical, 6)

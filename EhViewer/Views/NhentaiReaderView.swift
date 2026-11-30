@@ -38,6 +38,10 @@ struct NhentaiReaderView: View {
     @State private var showPageJump = false
     @State private var jumpPageText = ""
     @AppStorage(UDKey.translationMode) private var translationMode = false
+    @AppStorage(UDKey.translationLang) private var translationLang = "en"
+    @AppStorage(UDKey.translationSourceLang) private var translationSourceLang = "auto"
+    /// Translated pages (burned-in images), filled by NhTranslationManagerView
+    @StateObject private var nhTranslation = NhTranslationStore()
     @AppStorage(UDKey.noFilterMode) private var noFilterMode = false
     @AppStorage(UDKey.imageEnhanceFilter) private var imageEnhanceFilter = false
     @AppStorage(UDKey.denoiseEnabled) private var denoiseEnabled = false
@@ -94,6 +98,20 @@ struct NhentaiReaderView: View {
                 } else {
                     horizontalReader
                 }
+            }
+
+            // Page translation (hidden; burns translated text into page images)
+            NhTranslationManagerView(
+                store: nhTranslation,
+                targetLang: translationLang,
+                sourceLang: translationSourceLang,
+                isActive: translationMode,
+                galleryLanguage: nhGalleryLanguage
+            )
+            .onAppear {
+                nhTranslation.imageProvider = { images[$0] }
+                nhTranslation.currentProvider = { currentIndex }
+                nhTranslation.countProvider = { totalPages }
             }
 
             if showControls {
@@ -181,67 +199,67 @@ struct NhentaiReaderView: View {
         .toolbar(.hidden, for: .navigationBar)
         #endif
         // DL中の閉じる確認
-        .alert("ダウンロード中", isPresented: $showClosePrompt) {
-            Button("バックグラウンドで続行") {
+        .alert("Downloading", isPresented: $showClosePrompt) {
+            Button("Continue in background") {
                 dismiss()
             }
-            Button("中止して削除", role: .destructive) {
+            Button("Cancel and Delete", role: .destructive) {
                 let gid = -gallery.id
                 downloadManager.cancelDownload(gid: gid)
                 downloadManager.deleteDownload(gid: gid)
                 dismiss()
             }
-            Button("キャンセル", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
             let gid = -gallery.id
             let progress = downloadManager.activeDownloads[gid]
-            Text("ダウンロード進行中（\(progress?.current ?? 0)/\(progress?.total ?? gallery.num_pages)）。どうしますか？")
+            Text("Download in progress (\(progress?.current ?? 0)/\(progress?.total ?? gallery.num_pages)). What would you like to do?")
         }
         // 閉じる時の保存確認（E-Hentaiと同じ方式）
-        .alert("保存済みに登録", isPresented: $showSavePrompt) {
-            Button("残りもダウンロード") {
+        .alert("Register as saved", isPresented: $showSavePrompt) {
+            Button("Download Remaining") {
                 saveReadPagesAndDownload()
                 dismiss()
             }
-            Button("このまま閉じる") {
+            Button("Close as is") {
                 dismiss()
             }
-            Button("キャンセル", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(pageDataCache.count)/\(totalPages) ページ閲覧済み。残りをダウンロードしますか？")
+            Text("\(pageDataCache.count)/\(totalPages) pages read. Download the rest?")
         }
-        .alert("サーバー反映に失敗しました", isPresented: $showFavFailedAlert) {
-            Button("Safari で完了") {
+        .alert("Failed to sync to server", isPresented: $showFavFailedAlert) {
+            Button("Complete in Safari") {
                 #if canImport(UIKit)
                 if let url = URL(string: "https://nhentai.net/g/\(favFailedGalleryId)/") {
                     UIApplication.shared.open(url)
                 }
                 #endif
             }
-            Button("設定で再認証") {
+            Button("Re-authenticate in Settings") {
                 NotificationCenter.default.post(name: .navigateToSettingsTab, object: nil)
                 dismiss()
             }
-            Button("キャンセル", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}
         } message: {
-            Text("ローカルには追加済みです。Safari で手動完了するか、設定から nhentai に再認証してください。")
+            Text("Added locally. Either complete manually in Safari, or re-authenticate to nhentai from Settings.")
         }
-        .alert("ページジャンプ", isPresented: $showPageJump) {
-            TextField("ページ番号", text: $jumpPageText)
+        .alert("Jump to Page", isPresented: $showPageJump) {
+            TextField("Page number", text: $jumpPageText)
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
-            Button("ジャンプ") {
+            Button("Jump") {
                 if let page = Int(jumpPageText) {
                     jumpTo(page: page - 1)
                 }
                 jumpPageText = ""
             }
-            Button("キャンセル", role: .cancel) {
+            Button("Cancel", role: .cancel) {
                 jumpPageText = ""
             }
         } message: {
-            Text("1〜\(totalPages)のページ番号を入力")
+            Text("Enter page number (1-\(totalPages))")
         }
         .focusable()
         .focusEffectDisabled()
@@ -364,10 +382,10 @@ struct NhentaiReaderView: View {
         VStack(spacing: 12) {
             HStack {
                 Image(systemName: "slider.horizontal.3").font(.subheadline)
-                Text("画質設定").font(.subheadline.bold())
+                Text("Quality Settings").font(.subheadline.bold())
                 Spacer()
                 if nhIsLowQualityMode {
-                    Text("低画質モード")
+                    Text("Low Quality Mode")
                         .font(.caption2)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -378,27 +396,27 @@ struct NhentaiReaderView: View {
             }
             .foregroundStyle(.white)
 
-            Toggle("無補正モード", isOn: $noFilterMode)
+            Toggle("No Filter Mode", isOn: $noFilterMode)
                 .font(.subheadline).tint(.green)
 
             if !noFilterMode {
-                Toggle("画像補正フィルタ", isOn: $imageEnhanceFilter)
+                Toggle("Image Enhancement Filter", isOn: $imageEnhanceFilter)
                     .font(.subheadline).tint(.blue)
 
-                Toggle("ノイズ除去", isOn: $denoiseEnabled)
+                Toggle("Denoise", isOn: $denoiseEnabled)
                     .font(.subheadline).tint(.blue)
 
                 HStack {
-                    Toggle("HDR風補正（カラー作品推奨）", isOn: $hdrEnhancement)
+                    Toggle("HDR-style Enhancement (Recommended for Color Works)", isOn: $hdrEnhancement)
                         .font(.subheadline).tint(.blue)
                     if imageEnhanceFilter {
-                        Text("(HDR統合済み)")
+                        Text("(HDR integrated)")
                             .font(.caption2)
                             .foregroundStyle(.orange)
                     }
                 }
 
-                Toggle("AI超解像", isOn: $aiImageProcessing)
+                Toggle("AI Super Resolution", isOn: $aiImageProcessing)
                     .font(.subheadline).tint(.blue)
             }
 
@@ -406,7 +424,7 @@ struct NhentaiReaderView: View {
 
             if nhIsLowQualityMode {
                 HStack {
-                    Text("現在: 低画質モード")
+                    Text("Current: Low Quality Mode")
                         .font(.caption)
                         .foregroundStyle(.orange)
                     Spacer()
@@ -419,9 +437,9 @@ struct NhentaiReaderView: View {
                     VStack(spacing: 2) {
                         HStack {
                             Image(systemName: "arrow.up.circle.fill")
-                            Text("標準画質で読み込み直す")
+                            Text("Reload in standard quality")
                         }
-                        Text("通信量増・サーバーから高解像度画像を取得")
+                        Text("More data usage - fetches high-res images from server")
                             .font(.caption2)
                             .foregroundStyle(.gray)
                     }
@@ -435,7 +453,7 @@ struct NhentaiReaderView: View {
                 .buttonStyle(.plain)
             } else {
                 HStack {
-                    Text("現在: 標準画質")
+                    Text("Current: Standard Quality")
                         .font(.caption)
                         .foregroundStyle(.green)
                     Spacer()
@@ -451,9 +469,9 @@ struct NhentaiReaderView: View {
                     VStack(spacing: 2) {
                         HStack {
                             Image(systemName: "arrow.down.circle.fill")
-                            Text("低画質モードに切り替え")
+                            Text("Switch to Low Quality")
                         }
-                        Text("通信量削減・サムネベースで高速表示")
+                        Text("Reduced data usage, fast display from thumbnails")
                             .font(.caption2)
                             .foregroundStyle(.gray)
                     }
@@ -469,7 +487,7 @@ struct NhentaiReaderView: View {
 
             Divider().overlay(.gray.opacity(0.5))
 
-            Toggle("翻訳モード", isOn: $translationMode)
+            Toggle("Translation Mode", isOn: $translationMode)
                 .font(.subheadline).tint(.blue)
                 .onChange(of: translationMode) {
                     if !translationMode {
@@ -627,6 +645,26 @@ struct NhentaiReaderView: View {
         }
     }
 
+    /// Page image to display: the translated version when translation is on and ready.
+    private func shownImage(_ index: Int) -> PlatformImage? {
+        if translationMode, let t = nhTranslation.translated[index] { return t }
+        return images[index]
+    }
+
+    /// Gallery language for "auto" translation source (tag names, else nhentai's language tag ids)
+    private var nhGalleryLanguage: String? {
+        if let tags = gallery.tags {
+            let langs = tags.filter { $0.type == "language" }.map { $0.name.lowercased() }
+                .filter { $0 != "translated" && $0 != "rewrite" }
+            if let first = langs.first { return first }
+        }
+        let ids = Set(gallery.tagIDs ?? [])
+        if ids.contains(12227) { return "english" }
+        if ids.contains(29963) { return "chinese" }
+        if ids.contains(6346) { return "japanese" }
+        return nil
+    }
+
     // MARK: - 横ページめくり
 
     private var horizontalReader: some View {
@@ -636,7 +674,7 @@ struct NhentaiReaderView: View {
             currentPage: $horizontalPage,
             showControls: $showControls,
             readingOrder: readingOrder,
-            imageForPage: { index in images[index] },
+            imageForPage: { index in shownImage(index) },
             onPageAppear: { index in
                 currentIndex = index
                 loadPage(index)
@@ -680,7 +718,7 @@ struct NhentaiReaderView: View {
             if !isSliding { sliderValue = Double(newPage) }
         }
         #else
-        Text("横モード未対応")
+        Text("Horizontal mode not supported")
         #endif
     }
 
@@ -689,7 +727,7 @@ struct NhentaiReaderView: View {
     @ViewBuilder
     private func pageCell(index: Int) -> some View {
         ZStack(alignment: .bottom) {
-            if let image = images[index] {
+            if let image = shownImage(index) {
                 Image(platformImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
