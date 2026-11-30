@@ -100,30 +100,24 @@ nonisolated enum CoverTrimmer {
             let i = (y * sw + x) * 4
             return (Int(px[i]) * 3 + Int(px[i + 1]) * 6 + Int(px[i + 2])) / 10
         }
-        // A strip is border when ~all of it is within 28 levels of the outermost strip's median
-        func isBorderRow(_ y: Int, ref: Int) -> Bool {
-            var off = 0
-            for x in 0..<sw where abs(lum(x, y) - ref) > 28 { off += 1 }
-            return off <= sw / 25
-        }
-        func isBorderCol(_ x: Int, ref: Int) -> Bool {
-            var off = 0
-            for y in 0..<sh where abs(lum(x, y) - ref) > 28 { off += 1 }
-            return off <= sh / 25
-        }
+        // A strip is border when it is one even color: ~all of it within 36 levels of its own median.
+        // (Each strip has its own color: a dark gutter is often followed by a thin light panel line.)
         func median(_ v: [Int]) -> Int { v.sorted()[v.count / 2] }
+        func isUniform(_ values: [Int]) -> Bool {
+            let m = median(values)
+            let off = values.reduce(0) { $0 + (abs($1 - m) > 36 ? 1 : 0) }
+            return off <= values.count / 14
+        }
+        func row(_ y: Int) -> [Int] { (0..<sw).map { lum($0, y) } }
+        func col(_ x: Int) -> [Int] { (0..<sh).map { lum(x, $0) } }
 
         // CGContext rows: y = 0 is the bottom of the image
         let maxH = sh * 8 / 100, maxW = sw * 8 / 100
         var bottom = 0, top = 0, left = 0, right = 0
-        let refBottom = median((0..<sw).map { lum($0, 0) })
-        while bottom < maxH, isBorderRow(bottom, ref: refBottom) { bottom += 1 }
-        let refTop = median((0..<sw).map { lum($0, sh - 1) })
-        while top < maxH, isBorderRow(sh - 1 - top, ref: refTop) { top += 1 }
-        let refLeft = median((0..<sh).map { lum(0, $0) })
-        while left < maxW, isBorderCol(left, ref: refLeft) { left += 1 }
-        let refRight = median((0..<sh).map { lum(sw - 1, $0) })
-        while right < maxW, isBorderCol(sw - 1 - right, ref: refRight) { right += 1 }
+        while bottom < maxH, isUniform(row(bottom)) { bottom += 1 }
+        while top < maxH, isUniform(row(sh - 1 - top)) { top += 1 }
+        while left < maxW, isUniform(col(left)) { left += 1 }
+        while right < maxW, isUniform(col(sw - 1 - right)) { right += 1 }
 
         guard top + bottom + left + right > 0 else { return image }
         // back to full-size pixels (+1 analysed pixel to clear the blended edge)

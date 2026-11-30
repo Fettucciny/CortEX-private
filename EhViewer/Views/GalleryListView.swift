@@ -112,7 +112,7 @@ struct GalleryListView: View {
             .navigationTitle("Cort:EX")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar(tabBarHidden ? .hidden : .visible, for: .tabBar)
+            .toolbar(.visible, for: .tabBar)  // always shown (no hide-on-scroll)
             // Show the tab bar again when leaving this tab: a hidden tab bar otherwise stays
             // hidden on the next tab, whose own (unchanged) "visible" value is never re-applied.
             .onDisappear { tabBarHidden = false }
