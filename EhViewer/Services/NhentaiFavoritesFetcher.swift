@@ -19,8 +19,8 @@ class NhentaiFavoritesFetcher: NSObject, WKNavigationDelegate {
         do {
             data = try await NhentaiWebBridge.shared.fetch(url: url, cookieOnly: true)
         } catch {
-            LogManager.shared.log("nhFav", "[ERROR] bridge fetch failed: \(error.localizedDescription)")
-            throw error
+            LogManager.shared.log("nhFav", "[ERROR] bridge fetch failed: \(error.localizedDescription) - trying rendered page")
+            return try await fetchRenderedFavoritePage(page: page)
         }
 
         guard let html = String(data: data, encoding: .utf8) else {
@@ -52,7 +52,77 @@ class NhentaiFavoritesFetcher: NSObject, WKNavigationDelegate {
             || html.range(of: #"page=\#(page + 1)"#, options: .regularExpression) != nil
 
         LogManager.shared.log("nhFav", "[DONE] page \(page): \(ids.count) IDs, hasNext=\(hasNext), html=\(html.count) bytes")
+
+        // The current nhentai site renders the favorites list with JavaScript, so the raw HTML
+        // can come back without any /g/ links. Render the page for real before giving up.
+        if ids.isEmpty {
+            LogManager.shared.log("nhFav", "raw HTML had 0 IDs, trying rendered page")
+            return try await fetchRenderedFavoritePage(page: page)
+        }
         return (ids: ids, hasNext: hasNext)
+    }
+
+    /// Load /favorites/?page=N in an off-screen WKWebView (shared cookie store, same UA as the
+    /// bridge so cf_clearance stays valid) and poll the DOM until gallery links appear.
+    func fetchRenderedFavoritePage(page: Int, timeout: TimeInterval = 20) async throws -> (ids: [Int], hasNext: Bool) {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .default()
+        let wv = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config)
+        #if !targetEnvironment(macCatalyst)
+        wv.customUserAgent = NhentaiWebBridge.platformUA
+        #endif
+        webView = wv  // keep alive while polling
+        defer { wv.stopLoading(); webView = nil }
+
+        guard let url = URL(string: "https://nhentai.net/favorites/?page=\(page)") else { throw URLError(.badURL) }
+        wv.load(URLRequest(url: url))
+
+        let probe = """
+        const links = Array.from(document.querySelectorAll('a[href*="/g/"]'));
+        const ids = [];
+        for (const a of links) {
+            const m = (a.getAttribute('href') || '').match(/\\/g\\/(\\d+)/);
+            if (m) { const id = parseInt(m[1]); if (!ids.includes(id)) ids.push(id); }
+        }
+        const next = !!document.querySelector('a.next, .next a, a[rel="next"], a[href*="page=' + (pg + 1) + '"]');
+        const text = document.body ? document.body.innerText : '';
+        return JSON.stringify({
+            ids: ids, hasNext: next, url: location.href, title: document.title,
+            login: location.pathname.startsWith('/login') || !!document.querySelector('input[name="password"], input[type="password"]'),
+            empty: /no favorites|you have no|haven't favorited|nothing here/i.test(text),
+            ready: document.readyState
+        });
+        """
+
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastState = ""
+        var stableEmptyChecks = 0
+        while Date() < deadline {
+            try await Task.sleep(nanoseconds: 700_000_000)
+            guard let raw = try? await wv.callAsyncJavaScript(probe, arguments: ["pg": page], contentWorld: .page),
+                  let str = raw as? String,
+                  let data = str.data(using: .utf8),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            let ids = json["ids"] as? [Int] ?? []
+            let hasNext = json["hasNext"] as? Bool ?? false
+            let title = json["title"] as? String ?? ""
+            lastState = "url=\(json["url"] as? String ?? "?") title=\(title.prefix(40))"
+            if title.lowercased().contains("just a moment") { continue }  // Cloudflare challenge
+            if json["login"] as? Bool == true {
+                LogManager.shared.log("nhFav", "[RENDER] login page shown - session invalid (\(lastState))")
+                throw NhentaiWebBridge.AuthFetchError(status: 401, detail: "favorites page asked for login")
+            }
+            if !ids.isEmpty {
+                LogManager.shared.log("nhFav", "[RENDER] page \(page): \(ids.count) IDs, hasNext=\(hasNext)")
+                return (ids: ids, hasNext: hasNext)
+            }
+            if json["empty"] as? Bool == true, json["ready"] as? String == "complete" {
+                stableEmptyChecks += 1
+                if stableEmptyChecks >= 3 { return (ids: [], hasNext: false) }
+            }
+        }
+        LogManager.shared.log("nhFav", "[RENDER] timeout with 0 IDs (\(lastState))")
+        return (ids: [], hasNext: false)
     }
 
     /// 全ページのお気に入りを取得

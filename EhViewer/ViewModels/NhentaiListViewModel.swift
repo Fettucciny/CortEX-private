@@ -1,13 +1,12 @@
 import Foundation
 import Combine
 
-/// nhentai sort orders (same options as the website: Recent / Popular today / week / month / all time).
+/// nhentai sort orders (same options as the website: Recent / Popular today / week / all time).
 /// rawValue is persisted; `apiSort` is the v2 `sort=` parameter (nil = date order).
 enum NhSortMode: String, CaseIterable {
     case recent = "recent"
     case popularToday = "popular-today"
     case popularWeek = "popular-week"
-    case popularMonth = "popular-month"
     case popular = "popular"
 
     var apiSort: String? {
@@ -20,7 +19,6 @@ enum NhSortMode: String, CaseIterable {
         case .recent: return "Recent"
         case .popularToday: return "Today"
         case .popularWeek: return "Week"
-        case .popularMonth: return "Month"
         case .popular: return "All time"
         }
     }
@@ -31,7 +29,6 @@ enum NhSortMode: String, CaseIterable {
         case .recent: return "Recent"
         case .popularToday: return "Popular today"
         case .popularWeek: return "Popular this week"
-        case .popularMonth: return "Popular this month"
         case .popular: return "Popular all time"
         }
     }

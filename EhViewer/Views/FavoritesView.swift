@@ -447,9 +447,38 @@ struct FavoritesView: View {
 
         do {
             #if canImport(UIKit)
-            let fetcher = NhentaiFavoritesFetcher()
-            let ids = try await fetcher.fetchAllFavoriteIds()
-            LogManager.shared.log("nhFav", "WKWebView returned \(ids.count) IDs")
+            // 1) v2 API (`Authorization: User <token>`): returns the list items directly.
+            // 2) Fallback: the /favorites/ web page (raw HTML, then a rendered WKWebView).
+            var ids: [Int] = []
+            var listItems: [Int: NhentaiClient.NhGallery] = [:]
+            var apiError: Error?
+            do {
+                let favs = try await NhentaiClient.fetchAllFavoritesViaAPI()
+                ids = favs.map(\.id)
+                listItems = Dictionary(favs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                LogManager.shared.log("nhFav", "API returned \(ids.count) favorites")
+            } catch {
+                apiError = error
+                LogManager.shared.log("nhFav", "API favorites failed: \(error.localizedDescription) - falling back to web page")
+                do {
+                    let fetcher = NhentaiFavoritesFetcher()
+                    ids = try await fetcher.fetchAllFavoriteIds()
+                    LogManager.shared.log("nhFav", "WKWebView returned \(ids.count) IDs")
+                } catch {
+                    LogManager.shared.log("nhFav", "web page favorites failed: \(error.localizedDescription)")
+                    throw apiError ?? error
+                }
+            }
+
+            // 0 IDs with an API failure = we never actually reached the favorites list
+            if ids.isEmpty, let apiError {
+                LogManager.shared.log("nhFav", "sync got 0 IDs and API failed - showing error")
+                nhErrorMessage = "Couldn't load favorites: \(apiError.localizedDescription)"
+                nhFavorites = cachedSnapshot
+                nhSyncedIds = []
+                isLoadingNh = false
+                return
+            }
 
             // 失敗判定: キャッシュは非空なのにIDs=0が返った場合は認証失敗等とみなし
             // キャッシュを破壊せずに失敗表示だけする
@@ -475,6 +504,9 @@ struct FavoritesView: View {
             for (i, id) in ids.enumerated() {
                 if let cachedGallery = cachedDict[id] {
                     galleries.append(cachedGallery)
+                } else if let item = listItems[id] {
+                    // API list item already has title + thumbnail; full detail loads on open
+                    galleries.append(item)
                 } else if let g = try? await NhentaiClient.fetchGallery(id: id) {
                     galleries.append(g)
                     // API呼び出し後は1秒待機（レートリミット対策）

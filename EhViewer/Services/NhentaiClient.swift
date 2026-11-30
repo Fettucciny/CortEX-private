@@ -269,7 +269,7 @@ nonisolated enum NhentaiClient {
     }
 
     /// タイトル検索（v2 API）
-    /// sort: nil=date, "popular", "popular-today", "popular-week", "popular-month"
+    /// sort: nil=date, "popular", "popular-today", "popular-week"
     static func search(query: String, page: Int = 1, sort: String? = nil) async throws -> NhSearchResult {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var urlString: String
@@ -758,6 +758,37 @@ nonisolated enum NhentaiClient {
         return result
     }
 
+    /// One page of GET /api/v2/favorites (needs `Authorization: User <token>`, see
+    /// NhentaiWebBridge.fetchAuthenticated). Items are list items: title, thumbnail, tag_ids.
+    static func fetchFavoritesAPIPage(page: Int) async throws -> (galleries: [NhGallery], hasNext: Bool) {
+        let urlStr = "https://nhentai.net/api/v2/favorites?page=\(page)"
+        let data = try await NhentaiWebBridge.shared.fetchAuthenticated(url: urlStr)
+        let decoded = try JSONDecoder().decode(NhSearchResult.self, from: data)
+        let hasNext = page < decoded.num_pages
+        // id パース失敗 (id<=0) を除外 (CDN 解決不能 + DL ディレクトリ衝突対策)
+        let valid = decoded.result.filter { $0.id > 0 }
+        LogManager.shared.log("nhFav", "API page \(page)/\(decoded.num_pages): \(valid.count) items")
+        return (valid, hasNext)
+    }
+
+    /// All favorites via the v2 API only (throws instead of falling back to HTML).
+    /// The endpoint allows 15 requests/min, so pages after the 12th are spaced out.
+    static func fetchAllFavoritesViaAPI() async throws -> [NhGallery] {
+        var all: [NhGallery] = []
+        var seenIds = Set<Int>()
+        var page = 1
+        while true {
+            let (galleries, hasNext) = try await fetchFavoritesAPIPage(page: page)
+            all.append(contentsOf: galleries.filter { seenIds.insert($0.id).inserted })
+            if !hasNext || galleries.isEmpty { break }
+            page += 1
+            let delay: UInt64 = page > 12 ? 4_500_000_000 : 800_000_000
+            try await Task.sleep(nanoseconds: delay)
+        }
+        LogManager.shared.log("nhFav", "API favorites total: \(all.count) items (\(page) pages)")
+        return all
+    }
+
     /// お気に入り1ページ取得（HTML解析）→ (galleries, hasNextPage)
     static func fetchFavoritesPage(page: Int) async throws -> (galleries: [NhGallery], hasNext: Bool) {
         guard NhentaiCookieManager.isLoggedIn() else {
@@ -766,21 +797,11 @@ nonisolated enum NhentaiClient {
         }
 
         LogManager.shared.log("nhFav", "fetching page \(page)...")
-        let urlStr = "https://nhentai.net/api/v2/favorites?page=\(page)"
 
-        // Cookie-only認証を先に試す（Bearer認証は401を返す場合がある）
-        for cookieOnly in [true, false] {
-            do {
-                let data = try await NhentaiWebBridge.shared.fetch(url: urlStr, cookieOnly: cookieOnly)
-                let decoded = try JSONDecoder().decode(NhSearchResult.self, from: data)
-                let hasNext = page < decoded.num_pages
-                // id パース失敗 (id<=0) を除外 (CDN 解決不能 + DL ディレクトリ衝突対策)
-                let valid = decoded.result.filter { $0.id > 0 }
-                LogManager.shared.log("nhFav", "page \(page): \(valid.count) items, hasNext=\(hasNext) cookieOnly=\(cookieOnly)")
-                return (valid, hasNext)
-            } catch {
-                LogManager.shared.log("nhFav", "v2 API failed (cookieOnly=\(cookieOnly)): \(error.localizedDescription)")
-            }
+        do {
+            return try await fetchFavoritesAPIPage(page: page)
+        } catch {
+            LogManager.shared.log("nhFav", "v2 API failed: \(error.localizedDescription)")
         }
         LogManager.shared.log("nhFav", "v2 API all attempts failed, falling back to HTML")
 

@@ -33,15 +33,21 @@ struct NhSearchForm: Equatable {
         ("chinese", "Chinese"),
     ]
 
-    /// Split a comma-separated field into nhentai tag slugs ("Big Breasts" → "big-breasts").
+    /// Split a comma-separated field into nhentai search values. Multi-word names are quoted,
+    /// as the v2 search docs show (`tag:"big breasts"`); single words stay bare.
     private static func slugs(_ field: String) -> [String] {
         field.split(whereSeparator: { $0 == "," || $0 == "、" || $0 == "\n" })
             .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             .filter { !$0.isEmpty }
-            .map { $0.split(separator: " ", omittingEmptySubsequences: true).joined(separator: "-") }
+            .map { name in
+                let words = name.replacingOccurrences(of: "\"", with: "")
+                    .split(separator: " ", omittingEmptySubsequences: true)
+                    .joined(separator: " ")
+                return words.contains(" ") ? "\"\(words)\"" : words
+            }
     }
 
-    /// One nhentai query string. Uses the same `namespace:name-with-dashes` form as tag-tap search (NhTagSearch).
+    /// One nhentai query string (`namespace:name`, `namespace:"two words"`, `pages:>=N`).
     var query: String {
         var parts: [String] = []
         let kw = keywords.trimmingCharacters(in: .whitespacesAndNewlines)

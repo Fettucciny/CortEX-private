@@ -18,8 +18,11 @@ nonisolated enum AIContentFilter {
         UserDefaults.standard.bool(forKey: UDKey.excludeAIGenerated)
     }
 
-    /// nhentai search syntax (same `type:name-with-dashes` form as NhTagSearch).
-    static let nhentaiQueryToken = "-tag:ai-generated"
+    /// nhentai v2 search syntax (documented form: `-tag:"name"`).
+    static let nhentaiQueryToken = "-tag:\"ai generated\""
+    /// Numeric id of nhentai's "ai generated" tag (GET /api/v2/tags/tag/ai-generated → 145703).
+    /// Lets search results, which only carry tag_ids, be matched without a detail fetch.
+    static let knownNhentaiAITagIDs: Set<Int> = [145703]
     /// E-Hentai tag "other:ai generated" (exact match).
     static let ehentaiQueryToken = "-other:\"ai generated$\""
 
@@ -83,7 +86,7 @@ nonisolated enum AIContentFilter {
     private static let learnedIDsKey = "aiGeneratedTagIDs.nhentai"
 
     static var learnedNhentaiTagIDs: Set<Int> {
-        Set(UserDefaults.standard.array(forKey: learnedIDsKey) as? [Int] ?? [])
+        knownNhentaiAITagIDs.union(UserDefaults.standard.array(forKey: learnedIDsKey) as? [Int] ?? [])
     }
 
     /// Remember the numeric id(s) of nhentai's "ai generated" tag from a full gallery response.

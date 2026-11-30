@@ -252,6 +252,133 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         throw URLError(.badServerResponse)
     }
 
+    // MARK: - Authenticated GET (favorites etc.)
+
+    /// Error from an authenticated API call, with the HTTP status for display / logs.
+    nonisolated struct AuthFetchError: LocalizedError, Sendable {
+        let status: Int
+        let detail: String
+        var errorDescription: String? {
+            switch status {
+            case 401, 403: return "nhentai rejected the login (HTTP \(status)). Log in to nhentai again in Settings."
+            case 429: return "nhentai rate limit (HTTP 429). Wait a minute and try again."
+            case 0: return "nhentai request failed: \(detail)"
+            default: return "nhentai returned HTTP \(status)"
+            }
+        }
+    }
+
+    /// Freshest nhentai access_token: WKWebView cookie store (latest expiry) → document.cookie → Keychain.
+    private func currentAccessToken() async -> String? {
+        guard let wv = webView else { return NhentaiCookieManager.loadToken() }
+        let cookies = await wv.configuration.websiteDataStore.httpCookieStore.allCookies()
+        if let token = cookies
+            .filter({ $0.name == "access_token" && $0.domain.contains("nhentai") && !$0.value.isEmpty })
+            .sorted(by: { ($0.expiresDate ?? .distantPast) > ($1.expiresDate ?? .distantPast) })
+            .first?.value {
+            return token
+        }
+        if let cookieStr = try? await wv.evaluateJavaScript("document.cookie") as? String {
+            for part in cookieStr.components(separatedBy: "; ") where part.hasPrefix("access_token=") {
+                let v = String(part.dropFirst("access_token=".count))
+                if !v.isEmpty { return v }
+            }
+        }
+        return NhentaiCookieManager.loadToken()
+    }
+
+    /// One GET with an explicit Authorization header (nil = cookies only). Returns (status, body).
+    private func rawGet(url: String, authorization: String?) async throws -> (status: Int, body: String) {
+        guard let wv = webView else { throw URLError(.cannotConnectToHost) }
+        let js = """
+        try {
+            const headers = {'Accept': 'application/json'};
+            if (auth) headers['Authorization'] = auth;
+            const response = await fetch(targetUrl, {credentials: 'include', headers: headers});
+            const text = await response.text();
+            return JSON.stringify({status: response.status, body: text});
+        } catch (e) {
+            return JSON.stringify({status: 0, body: String(e && e.message || e)});
+        }
+        """
+        let result = try await wv.callAsyncJavaScript(
+            js,
+            arguments: ["targetUrl": url, "auth": authorization ?? ""],
+            contentWorld: .page
+        )
+        guard let jsonStr = result as? String,
+              let jsonData = jsonStr.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
+              let status = json["status"] as? Int,
+              let body = json["body"] as? String else {
+            throw URLError(.badServerResponse)
+        }
+        return (status, body)
+    }
+
+    /// GET for endpoints that need the logged-in user (e.g. /api/v2/favorites).
+    ///
+    /// The v2 API documents user auth as `Authorization: User <access_token>`; older builds sent
+    /// `Bearer`, which nhentai now rejects for these endpoints. Tries, in order:
+    /// `User <token>` → refresh the token on 401 and retry → `Bearer <token>` → cookies only.
+    /// 429 responses back off and retry the same scheme.
+    func fetchAuthenticated(url: String) async throws -> Data {
+        if !isReady { await initialize() }
+        guard isReady else { throw URLError(.cannotConnectToHost) }
+
+        var token = await currentAccessToken()
+        var refreshed = false
+        var schemes: [String] = ["User", "Bearer", "cookie"]
+        var last = AuthFetchError(status: 0, detail: "no attempt")
+
+        while !schemes.isEmpty {
+            let scheme = schemes[0]
+            let header: String?
+            if scheme == "cookie" {
+                header = nil
+            } else if let token, !token.isEmpty {
+                header = "\(scheme) \(token)"
+            } else {
+                schemes.removeFirst()
+                continue
+            }
+
+            var attempt = 0
+            var outcome: (status: Int, body: String)
+            repeat {
+                outcome = try await rawGet(url: url, authorization: header)
+                if outcome.status == 429 && attempt < 3 {
+                    let wait = 10 * (attempt + 1)
+                    LogManager.shared.log("nhBridge", "auth GET 429, waiting \(wait)s...")
+                    try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                    attempt += 1
+                    continue
+                }
+                break
+            } while true
+
+            LogManager.shared.log("nhBridge", "auth GET [\(scheme)] \(url.suffix(60)): status=\(outcome.status) size=\(outcome.body.count)")
+
+            if outcome.status == 200, let data = outcome.body.data(using: .utf8) {
+                return data
+            }
+            last = AuthFetchError(status: outcome.status, detail: String(outcome.body.prefix(200)))
+            if outcome.status == 429 { throw last }
+
+            if outcome.status == 401 && !refreshed && scheme != "cookie" {
+                refreshed = true
+                if let newToken = await refreshAccessToken() {
+                    NhentaiCookieManager.saveToken(newToken)
+                    token = newToken
+                    continue  // retry same scheme with the fresh token
+                }
+            }
+            schemes.removeFirst()
+        }
+        LogManager.shared.log("nhBridge", "auth GET failed: status=\(last.status) body=\(last.detail)")
+        throw last
+    }
+
     /// POSTリクエスト（お気に入りトグル等）
     func post(url: String, csrfToken: String? = nil) async throws -> Data {
         if !isReady { await initialize() }
@@ -317,6 +444,15 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
                     break
                 }
             }
+        }
+
+        // HttpOnly cookies are not visible to document.cookie → fall back to the cookie store
+        if refreshToken == nil || refreshToken?.isEmpty == true {
+            let cookies = await wv.configuration.websiteDataStore.httpCookieStore.allCookies()
+            refreshToken = cookies
+                .filter { $0.name == "refresh_token" && $0.domain.contains("nhentai") && !$0.value.isEmpty }
+                .sorted { ($0.expiresDate ?? .distantPast) > ($1.expiresDate ?? .distantPast) }
+                .first?.value
         }
 
         guard let refreshToken, !refreshToken.isEmpty else {
