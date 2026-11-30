@@ -54,7 +54,8 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             build | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
-          test -d build/Build/Products/Release-iphoneos/EhViewer.app
+          # xcodebuild can fail after copying resources, so check for the actual binary
+          test -f build/Build/Products/Release-iphoneos/EhViewer.app/EhViewer || { grep -E "error:" build.log | head -40; exit 1; }
 
       - name: Package IPA
         run: |
