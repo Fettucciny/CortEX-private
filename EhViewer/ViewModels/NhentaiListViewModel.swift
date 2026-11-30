@@ -185,12 +185,12 @@ class NhentaiListViewModel: ObservableObject {
         await refresh()
     }
 
-    /// Preload page 1 of the slow popular sorts (not for searches: those vary every time).
+    /// Preload page 1 of the other sorts, slow popular ones first (not for searches: those vary every time).
     private func prefetchSlowSorts() async {
         guard !isSearchActive, !prefetching else { return }
         prefetching = true
         defer { prefetching = false }
-        for sort in [NhSortMode.popularToday, .popularWeek] where sort != sortMode {
+        for sort in [NhSortMode.popularToday, .popularWeek, .popular, .recent] where sort != sortMode {
             if let c = firstPageCache[cacheKey(sort)], Date().timeIntervalSince(c.date) < 240 { continue }
             guard let result = try? await fetchPage(1, sortOverride: sort) else { continue }
             let items = AIContentFilter.filtered(result.result)
