@@ -383,7 +383,8 @@ nonisolated enum PageTranslationRenderer {
             let sizes = groups.map(\.charSize).sorted()
             let typical = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
             for g in groups where !g.translated.isEmpty {
-                draw(g, ctx: ctx.cgContext, page: size, pixels: pixels, typicalSize: typical, cjkTarget: verticalCJK)
+                draw(g, ctx: ctx.cgContext, page: size, original: cg, pixels: pixels, typicalSize: typical,
+                     cjkTarget: verticalCJK)
             }
         }
     }
@@ -628,10 +629,51 @@ nonisolated enum PageTranslationRenderer {
         return r * 0.3 + g * 0.6 + b * 0.1
     }
 
-    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, pixels: PagePixels?,
+    /// The original lettering's colour: the average of the darkest pixels inside its lines, at full
+    /// resolution (thin strokes would blur into the paper when downscaled).
+    private static func inkColor(of g: TextGroup, in cg: CGImage) -> UIColor? {
+        var lums: [Int] = [], rs: [Int] = [], gs: [Int] = [], bs: [Int] = []
+        for rect in g.lineRects {
+            let r = rect.integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+            guard r.width >= 2, r.height >= 2, let crop = cg.cropping(to: r) else { continue }
+            let w = Int(r.width), h = Int(r.height)
+            var buf = [UInt8](repeating: 255, count: w * h * 4)
+            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+                guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+                return true
+            }
+            guard ok else { continue }
+            let step = max(1, (w * h) / 40_000)   // at most ~40k samples per line
+            var i = 0
+            while i < w * h {
+                let k = i * 4
+                let red = Int(buf[k]), green = Int(buf[k + 1]), blue = Int(buf[k + 2])
+                lums.append((red * 3 + green * 6 + blue) / 10)
+                rs.append(red); gs.append(green); bs.append(blue)
+                i += step
+            }
+        }
+        guard lums.count >= 20 else { return nil }
+        let cut = lums.sorted()[lums.count / 10]
+        var r = 0, gg = 0, b = 0, n = 0
+        for i in lums.indices where lums[i] <= cut {
+            r += rs[i]; gg += gs[i]; b += bs[i]; n += 1
+        }
+        guard n > 0 else { return nil }
+        return UIColor(red: CGFloat(r / n) / 255, green: CGFloat(gg / n) / 255, blue: CGFloat(b / n) / 255, alpha: 1)
+    }
+
+    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, original: CGImage, pixels: PagePixels?,
                              typicalSize: CGFloat, cjkTarget: Bool) {
-        let shape = textShape(for: g, pixels: pixels, page: page)
+        var shape = textShape(for: g, pixels: pixels, page: page)
         if shape.bubble == nil && isSoundEffect(g, typicalSize: typicalSize) { return }
+        // write in the original lettering's colour (pink, orange…) when it stands out from the backing
+        if let ink = inkColor(of: g, in: original), abs(luminance(ink) - luminance(shape.backing)) >= 0.3 {
+            shape.ink = ink
+        }
         let pad = max(1.5, g.charSize * 0.18)
         // outside a bubble, no bigger than the page's dialogue
         let sizeCap = shape.bubble == nil && typicalSize > 0 ? typicalSize * 1.1 : .greatestFiniteMagnitude
