@@ -348,7 +348,8 @@ struct SettingsView: View {
                     Picker("Target Language", selection: $translationLang) {
                         Text("Japanese").tag("ja")
                         Text("English").tag("en")
-                        Text("Chinese").tag("zh")
+                        Text("Chinese (Simplified)").tag("zh")
+                        Text("Chinese (Traditional)").tag("zh-Hant")
                         Text("Korean").tag("ko")
                     }
                     Picker("Source Language", selection: $translationSourceLang) {
@@ -1097,7 +1098,8 @@ struct SettingsView: View {
         let tgtName: String
         switch tgt {
         case "en": tgtName = "English"
-        case "zh": tgtName = "Chinese"
+        case "zh": tgtName = "Chinese (Simplified)"
+        case "zh-Hant": tgtName = "Chinese (Traditional)"
         case "ja": tgtName = "Japanese"
         case "ko": tgtName = "한국어"
         default: tgtName = tgt

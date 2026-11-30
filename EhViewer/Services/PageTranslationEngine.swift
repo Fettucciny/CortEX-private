@@ -205,7 +205,9 @@ nonisolated enum PageTranslationRenderer {
     #if canImport(UIKit)
     /// Erase only the original lines and write the translation in the same orientation and at about
     /// the original character size, with a white backing behind each written line only.
-    static func render(original: UIImage, groups: [TextGroup]) -> UIImage? {
+    /// `verticalCJK`: the target is Chinese / Japanese, so vertical source blocks are written as
+    /// real vertical text (upright characters, columns top-to-bottom, right-to-left).
+    static func render(original: UIImage, groups: [TextGroup], verticalCJK: Bool = false) -> UIImage? {
         guard let cg = original.cgImage else { return nil }
         let size = CGSize(width: cg.width, height: cg.height)
         let format = UIGraphicsImageRendererFormat()
@@ -215,7 +217,7 @@ nonisolated enum PageTranslationRenderer {
         return renderer.image { ctx in
             UIImage(cgImage: cg).draw(in: CGRect(origin: .zero, size: size))
             for g in groups where !g.translated.isEmpty {
-                draw(g, ctx: ctx.cgContext, page: size)
+                draw(g, ctx: ctx.cgContext, page: size, verticalCJK: verticalCJK)
             }
         }
     }
@@ -253,7 +255,7 @@ nonisolated enum PageTranslationRenderer {
         return Layout(storage: storage, manager: manager, container: container, lineRects: rects, height: height)
     }
 
-    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize) {
+    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, verticalCJK: Bool) {
         let pad = max(1.5, g.charSize * 0.18)
 
         // 1. erase the original lines only (rounded patches), not one big rectangle
@@ -263,6 +265,11 @@ nonisolated enum PageTranslationRenderer {
             ctx.addPath(UIBezierPath(roundedRect: patch, cornerRadius: min(patch.width, patch.height) * 0.3).cgPath)
         }
         ctx.fillPath()
+
+        if verticalCJK && g.isVertical {
+            drawVerticalColumns(g, area: g.rect.insetBy(dx: -pad, dy: -pad), ctx: ctx, page: page)
+            return
+        }
 
         // 2. layout area = the original text block. Letters stay upright in every case: vertical
         //    Japanese / Chinese keep their characters upright too, so tall blocks get English wrapped
@@ -322,6 +329,66 @@ nonisolated enum PageTranslationRenderer {
         lay.manager.drawGlyphs(forGlyphRange: lay.manager.glyphRange(for: lay.container), at: .zero)
         UIGraphicsPopContext()
         ctx.restoreGState()
+    }
+    /// Vertical presentation forms for punctuation in vertical CJK text
+    private static let verticalForms: [Character: Character] = [
+        "，": "︐", "、": "︑", "。": "︒", "：": "︓", "；": "︔", "！": "︕", "？": "︖",
+        "「": "﹁", "」": "﹂", "『": "﹃", "』": "﹄", "（": "︵", "）": "︶", "(": "︵", ")": "︶",
+        "【": "︻", "】": "︼", "《": "︽", "》": "︾", "〈": "︿", "〉": "﹀",
+        "…": "︙", "⋯": "︙", "—": "︱", "–": "︲", "ー": "丨", "~": "≀", "～": "≀",
+    ]
+
+    /// Chinese / Japanese translation written vertically like the original: upright characters,
+    /// columns top-to-bottom, first column on the right, at about the original character size.
+    private static func drawVerticalColumns(_ g: TextGroup, area: CGRect, ctx: CGContext, page: CGSize) {
+        let chars = Array(g.translated).filter { !$0.isWhitespace && !$0.isNewline }
+        guard !chars.isEmpty else { return }
+        let minFont = max(9, page.width / 90)
+        var font = max(minFont, min(g.charSize * 0.95, page.width / 18))
+
+        func columns(_ f: CGFloat) -> (perColumn: Int, count: Int) {
+            let per = max(1, Int(area.height / (f * 1.08)))
+            return (per, Int((Double(chars.count) / Double(per)).rounded(.up)))
+        }
+        // shrink until the columns fit the block's width
+        while font > minFont, CGFloat(columns(font).count) * font * 1.15 > area.width {
+            font = max(minFont, font - 0.5)
+        }
+        let (per, count) = columns(font)
+        let colW = font * 1.15, step = font * 1.08
+        let totalW = CGFloat(count) * colW
+        var right = totalW <= area.width ? area.maxX - (area.width - totalW) / 2 : area.maxX
+        right = min(page.width, max(totalW, right))
+
+        func columnTop(_ c: Int) -> CGFloat {
+            // a single short column is centred in the block; several start at the top like the original
+            let n = min(per, chars.count - c * per)
+            return count == 1 ? area.minY + max(0, (area.height - CGFloat(n) * step) / 2) : area.minY
+        }
+
+        // white backing per column
+        ctx.setFillColor(UIColor.white.withAlphaComponent(0.96).cgColor)
+        for c in 0..<count {
+            let n = min(per, chars.count - c * per)
+            let r = CGRect(x: right - CGFloat(c + 1) * colW, y: columnTop(c), width: colW, height: CGFloat(n) * step)
+                .insetBy(dx: -font * 0.08, dy: -font * 0.12)
+            ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: colW * 0.25).cgPath)
+        }
+        ctx.fillPath()
+
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: font, weight: .semibold),  // falls back to PingFang / Hiragino for CJK
+            .foregroundColor: UIColor.black,
+        ]
+        UIGraphicsPushContext(ctx)
+        for (i, ch) in chars.enumerated() {
+            let c = i / per, r = i % per
+            let glyph = String(verticalForms[ch] ?? ch) as NSString
+            let size = glyph.size(withAttributes: attrs)
+            let cell = CGRect(x: right - CGFloat(c + 1) * colW, y: columnTop(c) + CGFloat(r) * step, width: colW, height: step)
+            glyph.draw(at: CGPoint(x: cell.midX - size.width / 2, y: cell.midY - size.height / 2), withAttributes: attrs)
+        }
+        UIGraphicsPopContext()
     }
     #endif
 }
@@ -465,8 +532,9 @@ final class PageTranslationEngine: ObservableObject {
         guard !groups.isEmpty else { done[page] = width; return true }
         #if canImport(UIKit)
         let toDraw = groups
+        let verticalTarget = TranslationLanguages.joinsWithoutSpaces(targetLang)
         let rendered: UIImage? = await Task.detached(priority: .userInitiated) {
-            PageTranslationRenderer.render(original: original, groups: toDraw)
+            PageTranslationRenderer.render(original: original, groups: toDraw, verticalCJK: verticalTarget)
         }.value
         guard !Task.isCancelled else { return true }
         if let rendered {
