@@ -27,6 +27,8 @@ struct DownloadsView: View {
     @State private var readerLaunch: ReaderLaunch?
     @State private var liveReaderMeta: DownloadedGallery?
     @State private var tabBarHidden = false
+    /// Ignore scroll deltas until this time (set on appear)
+    @State private var tabBarScrollSuppressUntil = Date.distantPast
     /// 長押しプレビュー表示中のギャラリー（nil = 非表示）
     @State private var previewMeta: DownloadedGallery?
     /// 「この作品のページ詳細を見る」で開く DetailView 用 (nil = 非表示)。
@@ -425,9 +427,13 @@ struct DownloadsView: View {
             .toolbar(tabBarHidden ? .hidden : .visible, for: .tabBar)
             .animation(.smooth(duration: 0.25), value: tabBarHidden)
             #endif
-            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }, action: handleListScrollDelta)
+            .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }, action: handleListScrollDelta)
             // レイアウト切替時は必ずタブバーを復帰 (空ライブラリでスクロール不能 = 詰み対策)
             .onChange(of: isLibraryGrid, resetTabBarOnLayoutToggle)
+            .onAppear {
+                tabBarHidden = false
+                tabBarScrollSuppressUntil = Date().addingTimeInterval(1.0)
+            }
             .toolbar {
                 // 田中要望 2026-04-28: NAS 転送中の mini indicator (バックグラウンド時のみ表示)。
                 // タップで overlay 再表示。転送自体は overlay 表示と無関係に進行する。
@@ -1150,14 +1156,21 @@ struct DownloadsView: View {
         }
         // グリッド専用のタブバー隠しハンドラ (外側の List 用ハンドラはグリッド中 no-op)。
         // overlay 方式で ScrollView が2つ並存するため、混線しないよう自分の分だけ担当する。
-        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }, action: applyScrollDelta)
+        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }, action: applyScrollDelta)
         // スクラブプレビュー (機能A): 透明1枚 + 指座標追跡。hitTest 常時 nil なので
         // スクロール/タップ/長押しは構造的に阻害しない。ライブラリ (保存済み) グリッド限定。
         .overlay { ScrubTouchOverlay().allowsHitTesting(false) }
     }
 
     /// タブバー隠し共通ロジック (delta > 8 で隠す / delta < -5 で出す)
+    /// Values are distance from the top of the content (offset + top inset).
+    /// Near the top, or right after the tab appears (layout / search-bar settling moves the
+    /// offset without any user scroll), the tab bar is always shown.
     private func applyScrollDelta(_ oldVal: CGFloat, _ newVal: CGFloat) {
+        if newVal < 40 || Date() < tabBarScrollSuppressUntil {
+            if tabBarHidden { tabBarHidden = false }
+            return
+        }
         let delta = newVal - oldVal
         if abs(delta) > 100 { return }
         if delta > 8 { tabBarHidden = true }

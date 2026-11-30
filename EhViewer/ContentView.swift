@@ -291,7 +291,7 @@ struct ContentView: View {
                 switch selectedTab {
                 case 0: GalleryListView(authVM: authVM)
                 case 1: FavoritesView(authVM: authVM)
-                case 2: GachaView()
+                case 2: ForYouView()
                 case 3: DownloadsView()
                 case 4: HistoryView()
                 case 5: CharacterManagementTab()
@@ -311,8 +311,8 @@ struct ContentView: View {
             FavoritesView(authVM: authVM)
                 .tabItem { Label("お気に入り", systemImage: "heart.fill") }
                 .tag(1)
-            GachaView()
-                .tabItem { Label("ガチャ", systemImage: "dice.fill") }
+            ForYouView()
+                .tabItem { Label("For You", systemImage: "sparkles") }
                 .tag(2)
             DownloadsView()
                 .tabItem { Label("ライブラリ", systemImage: "books.vertical.fill") }
@@ -762,7 +762,7 @@ struct CatalystTabBar: View {
     private let tabs: [(tag: Int, title: String, icon: String)] = [
         (0, "ギャラリー", "photo.on.rectangle.angled"),
         (1, "お気に入り", "heart.fill"),
-        (2, "ガチャ", "dice.fill"),
+        (2, "For You", "sparkles"),
         (3, "ライブラリ", "books.vertical.fill"),
         (4, "履歴", "clock.arrow.circlepath"),
         (5, "お気に入りキャラクター管理", "person.2.fill"),
