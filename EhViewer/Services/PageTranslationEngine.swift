@@ -1322,6 +1322,9 @@ final class PageTranslationEngine: ObservableObject {
     private var serverChecked = false
     /// Apple's language pack prepared for the fallback
     private var applePrepared = false
+    /// the same for the OCR service: on-phone OCR until this time after a failure
+    private var ocrRetryAfter = Date.distantPast
+    private var ocrChecked = false
     @Published private(set) var statusMessage: String?
 
     private let minPageWidth = 400
@@ -1410,13 +1413,47 @@ final class PageTranslationEngine: ObservableObject {
             guard let cg = original.cgImage else { failed[page] = width; return true }
             let langs = TranslationLanguages.ocrLanguages(source: sourceLang)
             let src = sourceLang
-            groups = await Task.detached(priority: .userInitiated) {
-                let lines = PageOCR.recognizeAll(cgImage: cg, languages: langs, source: src)
-                let first = PageOCR.group(lines, source: src)
-                // columns Vision missed inside the bubbles it found
-                let full = PageOCR.completeColumns(lines, groups: first, cgImage: cg, languages: langs)
-                return PageOCR.group(full, source: src)
-            }.value
+            // the home server's manga OCR first (reads vertical text and finds every bubble), on-phone OCR otherwise
+            var serverGroups: [TextGroup]?
+            if ServerOCR.handles(source: sourceLang), Date() >= ocrRetryAfter, let base = ServerOCR.baseURL() {
+                if !ocrChecked {
+                    if await ServerOCR.isReachable(base) {
+                        ocrChecked = true
+                    } else {
+                        guard !Task.isCancelled else { return true }
+                        ocrRetryAfter = Date().addingTimeInterval(30)
+                        LogManager.shared.log("Translation", "OCR server not reachable, on-phone OCR for 30 s")
+                    }
+                }
+                if ocrChecked {
+                    let t0 = Date()
+                    do {
+                        guard let jpeg = await Task.detached(priority: .userInitiated, operation: { ServerOCR.jpeg(cg) }).value
+                        else { throw ServerTranslator.Failure.badReply }
+                        let reply = try await ServerOCR.read(jpeg: jpeg, base: base)
+                        serverGroups = ServerOCR.groups(from: reply, pageWidth: cg.width)
+                        LogManager.shared.log("Translation", String(format: "page %d: server OCR %.2f s (%d KB), %d blocks, %d kept",
+                                                                    page, Date().timeIntervalSince(t0), jpeg.count / 1024,
+                                                                    reply.blocks.count, serverGroups?.count ?? 0))
+                    } catch {
+                        guard !Task.isCancelled else { return true }
+                        LogManager.shared.log("Translation", "page \(page): server OCR failed: \(error.localizedDescription)")
+                        ocrChecked = false
+                        ocrRetryAfter = Date().addingTimeInterval(30)
+                    }
+                }
+            }
+            if let serverGroups {
+                groups = serverGroups
+            } else {
+                groups = await Task.detached(priority: .userInitiated) {
+                    let lines = PageOCR.recognizeAll(cgImage: cg, languages: langs, source: src)
+                    let first = PageOCR.group(lines, source: src)
+                    // columns Vision missed inside the bubbles it found
+                    let full = PageOCR.completeColumns(lines, groups: first, cgImage: cg, languages: langs)
+                    return PageOCR.group(full, source: src)
+                }.value
+            }
             #else
             groups = []
             #endif

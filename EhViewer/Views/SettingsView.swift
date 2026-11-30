@@ -31,6 +31,7 @@ struct SettingsView: View {
     @AppStorage(UDKey.translationServerURL) private var translationServerURL = ServerTranslator.defaultURL
     @AppStorage(UDKey.translationServerModel) private var translationServerModel = ServerTranslator.defaultModel
     @AppStorage(UDKey.translationGlossary) private var translationGlossary = ""
+    @AppStorage(UDKey.translationOCRURL) private var translationOCRURL = ServerOCR.defaultURL
     @State private var serverTesting = false
     @State private var serverTestResult: String?
     @AppStorage(UDKey.autoSaveOnRead) private var autoSaveOnRead = false
@@ -1009,6 +1010,13 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
+                LabeledContent("OCR URL") {
+                    TextField(ServerOCR.defaultURL, text: $translationOCRURL)
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Glossary (one per line, 原文->译文 #备注)")
                         .font(.caption).foregroundStyle(.secondary)
@@ -1037,7 +1045,7 @@ struct SettingsView: View {
             Text("Translation Engine")
         } footer: {
             if translationEngine == "server" {
-                Text("The server translates Japanese → Chinese (Traditional is converted on the phone). Other language pairs, and pages when the server can't be reached, use Apple's translator. Away from home, the server is reached through your VPN.")
+                Text("The server reads Japanese pages (manga OCR) and translates them to Chinese (Traditional is converted on the phone). Other language pairs, and pages when the server can't be reached, use the phone's own OCR and Apple's translator. Away from home, the server is reached through your VPN.")
             }
         }
     }
@@ -1053,11 +1061,22 @@ struct SettingsView: View {
         do {
             let out = try await ServerTranslator.translate(["おい、待てよ！", "先輩、明日も来てくれますか？"],
                                                            history: nil, settings: settings)
-            serverTestResult = String(format: "OK in %.1f s: ", Date().timeIntervalSince(start))
+            serverTestResult = String(format: "Translation OK in %.1f s: ", Date().timeIntervalSince(start))
                 + out.joined(separator: " / ")
         } catch {
-            serverTestResult = "Failed: \(error.localizedDescription)"
+            serverTestResult = "Translation failed: \(error.localizedDescription)"
         }
+        let ocr: String
+        if let base = ServerOCR.baseURL() {
+            if let h = await ServerOCR.health(base) {
+                ocr = h.ok ? "OCR OK (\(h.device ?? "?"))" : "OCR not ready: \(h.error ?? "models loading")"
+            } else {
+                ocr = "OCR server not reachable"
+            }
+        } else {
+            ocr = "OCR URL invalid"
+        }
+        serverTestResult = (serverTestResult ?? "") + "\n" + ocr
         serverTesting = false
     }
 

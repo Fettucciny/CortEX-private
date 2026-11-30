@@ -44,6 +44,8 @@ nonisolated enum UDKey {
     static let translationServerModel = "translationServerModel"
     /// Sakura glossary, one "src->dst #note" per line
     static let translationGlossary = "translationGlossary"
+    /// manga OCR service on the home server (comic-text-detector + manga-ocr)
+    static let translationOCRURL = "translationOCRURL"
     static let tagTranslation = "tagTranslation"
 
     // MARK: - CORTEX PROTOCOL
