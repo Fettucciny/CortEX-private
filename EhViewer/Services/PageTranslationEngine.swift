@@ -1162,6 +1162,10 @@ final class PageTranslationEngine: ObservableObject {
     private var failed: [Int: Int] = [:]
     /// after a network failure the server is skipped (Apple translator) until this time
     private var serverRetryAfter = Date.distantPast
+    /// the server answered the quick check (reset after a network failure)
+    private var serverChecked = false
+    /// Apple's language pack prepared for the fallback
+    private var applePrepared = false
     @Published private(set) var statusMessage: String?
 
     private let minPageWidth = 400
@@ -1272,7 +1276,18 @@ final class PageTranslationEngine: ObservableObject {
             if ServerTranslator.handles(source: sourceLang, target: targetLang), Date() >= serverRetryAfter {
                 if let settings = ServerTranslator.current() {
                     let t0 = Date()
-                    do {
+                    // a 3-second check first: away from home without the VPN the address just doesn't answer
+                    if !serverChecked {
+                        if await ServerTranslator.isReachable(settings) {
+                            serverChecked = true
+                        } else {
+                            guard !Task.isCancelled else { return true }
+                            serverRetryAfter = Date().addingTimeInterval(30)
+                            LogManager.shared.log("Translation", "home server not reachable, Apple translation for 30 s")
+                            statusMessage = "Home server not reachable (connect to your home network or VPN). Using Apple translation."
+                        }
+                    }
+                    if serverChecked { do {
                         var out = try await ServerTranslator.translate(groups.map(\.text), history: history(before: page),
                                                                        settings: settings)
                         if targetLang == "zh-Hant" { out = out.map(ServerTranslator.toTraditional) }
@@ -1284,17 +1299,25 @@ final class PageTranslationEngine: ObservableObject {
                         LogManager.shared.log("Translation", String(format: "page %d: server %.1f s, %d bubbles",
                                                                     page, Date().timeIntervalSince(t0), groups.count))
                     } catch {
+                        guard !Task.isCancelled else { return true }   // reader closed: not a server problem
                         LogManager.shared.log("Translation", "page \(page): server failed: \(error.localizedDescription)")
                         statusMessage = "\(error.localizedDescription). Using Apple translation."
                         if (error as? ServerTranslator.Failure)?.isNetwork == true {
-                            serverRetryAfter = Date().addingTimeInterval(60)
+                            serverRetryAfter = Date().addingTimeInterval(30)
+                            serverChecked = false
                         }
-                    }
+                    } }
                 } else {
                     statusMessage = "Translation server URL is invalid. Using Apple translation."
                 }
             }
             if !viaServer {
+                guard !Task.isCancelled else { return true }
+                // the language pack wasn't prepared up front while the server was in use
+                if !applePrepared && ServerTranslator.handles(source: sourceLang, target: targetLang) {
+                    applePrepared = true
+                    try? await session.prepareTranslation()
+                }
                 let requests = groups.enumerated().map {
                     TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
                 }

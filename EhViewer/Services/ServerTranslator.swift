@@ -56,6 +56,17 @@ nonisolated enum ServerTranslator {
                         glossary: d.string(forKey: UDKey.translationGlossary) ?? "")
     }
 
+    /// Quick check that the server answers (Ollama's GET /api/version). Away from home without the VPN
+    /// a request to the LAN address just hangs, so this keeps pages from waiting on the full timeout.
+    static func isReachable(_ s: Settings) async -> Bool {
+        var req = URLRequest(url: s.baseURL.appendingPathComponent("api/version"))
+        req.timeoutInterval = 3
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (_, response) = try? await URLSession.shared.data(for: req),
+              let http = response as? HTTPURLResponse else { return false }
+        return http.statusCode == 200
+    }
+
     // MARK: - Request
 
     private static func userMessage(_ lines: [String], glossary: String, history: String?) -> String {
