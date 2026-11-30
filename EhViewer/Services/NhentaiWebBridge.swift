@@ -1,6 +1,15 @@
 import Foundation
+import Combine
 #if canImport(WebKit)
 import WebKit
+
+/// Which nhentai rate limit the app is currently waiting on (shown in For You).
+@MainActor
+final class NhRateLimitStatus: ObservableObject {
+    static let shared = NhRateLimitStatus()
+    @Published var waitingUntil: Date?
+    @Published var bucket: String?
+}
 
 /// WKWebView経由でnhentai APIを叩くブリッジ
 /// URLSessionではCloudflareのTLSフィンガープリント検証を通過できないため、
@@ -302,7 +311,13 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             recentRequests[rule.bucket] = times
             let wait = max(0.2, 60 - now.timeIntervalSince(times[0]) + 0.1)
             LogManager.shared.log("nhBridge", "rate limit \(rule.bucket) \(limit)/min: waiting \(Int(wait.rounded()))s")
+            NhRateLimitStatus.shared.bucket = rule.bucket
+            NhRateLimitStatus.shared.waitingUntil = Date().addingTimeInterval(wait)
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            if let until = NhRateLimitStatus.shared.waitingUntil, until <= Date().addingTimeInterval(0.2) {
+                NhRateLimitStatus.shared.waitingUntil = nil
+                NhRateLimitStatus.shared.bucket = nil
+            }
         }
     }
 

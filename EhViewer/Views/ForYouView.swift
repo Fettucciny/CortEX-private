@@ -11,13 +11,29 @@ final class ForYouViewModel: ObservableObject {
 
     /// ids shown in the last few refreshes, so pull-to-refresh brings new picks
     private var recentHistory: [[Int]] = []
+    private var refreshTask: Task<Void, Never>?
 
     func loadIfNeeded() async {
         guard items.isEmpty, !isLoading else { return }
         await refresh()
     }
 
+    /// Runs in its own Task: `.refreshable` cancels its task when the pull-down spinner goes away or
+    /// the view redraws, which used to abort the refresh silently (old picks stayed).
     func refresh() async {
+        if let running = refreshTask {
+            await running.value
+            return
+        }
+        let task = Task { [weak self] in
+            await self?.performRefresh()
+        }
+        refreshTask = task
+        await task.value
+        refreshTask = nil
+    }
+
+    private func performRefresh() async {
         guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
@@ -34,6 +50,7 @@ final class ForYouViewModel: ObservableObject {
                 errorMessage = "Nothing matched this time. Pull down to try other tags."
             }
         } catch is CancellationError {
+            LogManager.shared.log("ForYou", "refresh cancelled")
         } catch {
             LogManager.shared.log("ForYou", "refresh failed: \(error.localizedDescription)")
             errorMessage = "Couldn't load recommendations: \(error.localizedDescription)"
@@ -46,6 +63,7 @@ final class ForYouViewModel: ObservableObject {
 struct ForYouView: View {
     @StateObject private var viewModel = ForYouViewModel()
     @StateObject private var navPathBox = NavigationPathBox()
+    @ObservedObject private var rateLimit = NhRateLimitStatus.shared
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
 
@@ -54,6 +72,13 @@ struct ForYouView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     basedOnHeader
+
+                    if viewModel.isLoading, let until = rateLimit.waitingUntil, until > Date() {
+                        Label("Waiting for nhentai's request limit (about \(max(1, Int(until.timeIntervalSinceNow.rounded())))s)…",
+                              systemImage: "hourglass")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
                     if viewModel.items.isEmpty && viewModel.isLoading {
                         LazyVGrid(columns: columns, spacing: 14) {
@@ -90,14 +115,23 @@ struct ForYouView: View {
                 .padding(.vertical, 10)
             }
             .refreshable { await viewModel.refresh() }
+            // a 3 x 2 grid usually fits on screen; still allow pull-to-refresh
+            .scrollBounceBehavior(.always)
             .navigationTitle("For You")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.large)
             #endif
             .toolbar {
                 ToolbarItem(placement: .automatic) {
-                    if viewModel.isLoading && !viewModel.items.isEmpty {
+                    if viewModel.isLoading {
                         ProgressView()
+                    } else {
+                        Button {
+                            Task { await viewModel.refresh() }
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("Refresh")
                     }
                 }
             }
