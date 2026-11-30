@@ -410,6 +410,7 @@ struct NhentaiWebView: UIViewRepresentable {
                 if hasCf {
                     self.cfClearanceCaptured = true
                     NhentaiCookieManager.saveCookies(cookieString)
+                    NhentaiCookieManager.saveAuthCookies(nhCookies)
                     LogManager.shared.log("nhAuth", "cf_clearance captured! domains: \(Set(nhCookies.filter { $0.name == "cf_clearance" }.map { $0.domain }).joined(separator: ", "))")
                 } else {
                     // cf_clearanceはないがその他のCookieがあれば保存
@@ -452,6 +453,8 @@ struct NhentaiWebView: UIViewRepresentable {
 
                 if hasRealSession {
                     NhentaiCookieManager.saveCookies(cookieString)
+                    // keep access_token / refresh_token with attributes (they're session cookies)
+                    NhentaiCookieManager.saveAuthCookies(nhCookies)
 
                     // v2 APIトークンをlocalStorage/sessionStorageから抽出 (保険)
                     self.extractAuthToken(from: webView)
@@ -499,7 +502,7 @@ struct NhentaiWebView: UIViewRepresentable {
             """
             webView.evaluateJavaScript(js) { result, error in
                 if let jsonStr = result as? String, !jsonStr.isEmpty, jsonStr != "{}" {
-                    LogManager.shared.log("nhAuth", "token storage: \(jsonStr.prefix(500))")
+                    LogManager.shared.log("nhAuth", "token storage: \(jsonStr.count) chars")
                     // トークンが見つかったら保存
                     if let data = jsonStr.data(using: .utf8),
                        let dict = try? JSONSerialization.jsonObject(with: data) as? [String: String] {

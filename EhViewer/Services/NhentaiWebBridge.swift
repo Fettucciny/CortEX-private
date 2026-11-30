@@ -100,6 +100,9 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             LogManager.shared.log("nhBridge", "using \(nhExisting.count) existing cookies from store")
         }
 
+        // Put back login cookies WebKit dropped at the last app exit (session cookies)
+        await ensureAuthCookies()
+
         // access_token抽出
         let refreshedCookies = await store.allCookies()
         if let accessCookie = refreshedCookies.first(where: { $0.name == "access_token" && $0.domain.contains("nhentai") }) {
@@ -165,9 +168,14 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
                     webView.evaluateJavaScript("document.cookie") { cookieResult, _ in
                         let cookies = (cookieResult as? String) ?? ""
                         let hasAccess = cookies.contains("access_token")
-                        LogManager.shared.log("nhBridge", "document.cookie: hasAccessToken=\(hasAccess) length=\(cookies.count) cookies=\(cookies.prefix(200))")
+                        LogManager.shared.log("nhBridge", "document.cookie: hasAccessToken=\(hasAccess) length=\(cookies.count) names=\(cookies.split(separator: ";").map { $0.split(separator: "=").first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? "" }.joined(separator: ","))")
                     }
                     self.finishInitialization(ready: true)
+                    // The site's own script may refresh (rotate) the login cookies on load: back them up
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(nanoseconds: 2_500_000_000)
+                        await self?.persistAuthCookies()
+                    }
                 }
             }
             return
@@ -272,6 +280,70 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         }
     }
 
+    private static let authKeepAlive: TimeInterval = 30 * 24 * 3600
+
+    /// Same cookie with an expiry date, so WebKit keeps it when the app is closed.
+    private static func persistentCopy(of c: HTTPCookie) -> HTTPCookie? {
+        var props = c.properties ?? [:]
+        props[.expires] = Date().addingTimeInterval(authKeepAlive)
+        props.removeValue(forKey: .discard)
+        props.removeValue(forKey: .maximumAge)
+        return HTTPCookie(properties: props)
+    }
+
+    /// nhentai's login cookies (access_token / refresh_token) are session cookies. WebKit drops them
+    /// when the app exits, which silently logs the bridge out. Make existing ones persistent and
+    /// restore missing ones from the Keychain backup.
+    private func ensureAuthCookies() async {
+        guard let wv = webView else { return }
+        let store = wv.configuration.websiteDataStore.httpCookieStore
+        let cookies = await store.allCookies().filter { $0.domain.contains("nhentai") }
+        let records = NhentaiCookieManager.loadAuthCookieRecords()
+        for name in NhentaiCookieManager.authCookieNames {
+            if let c = cookies.first(where: { $0.name == name && !$0.value.isEmpty }) {
+                if c.expiresDate == nil, let p = Self.persistentCopy(of: c) {
+                    await store.setCookie(p)
+                    LogManager.shared.log("nhBridge", "made \(name) persistent (was a session cookie)")
+                }
+                continue
+            }
+            var props: [HTTPCookiePropertyKey: Any] = [
+                .name: name, .path: "/", .secure: "TRUE",
+                .expires: Date().addingTimeInterval(Self.authKeepAlive),
+            ]
+            var source = ""
+            if let rec = records[name], let value = rec["value"], !value.isEmpty {
+                props[.value] = value
+                let domain = rec["domain"] ?? "nhentai.net"
+                if domain.hasPrefix(".") { props[.domain] = domain } else { props[.originURL] = URL(string: "https://nhentai.net/")! }
+                if let path = rec["path"], !path.isEmpty { props[.path] = path }
+                if rec["httpOnly"] == "1" { props[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
+                source = "backup"
+            } else if let value = NhentaiCookieManager.legacyCookieValue(name) {
+                props[.value] = value
+                props[.originURL] = URL(string: "https://nhentai.net/")!
+                if name == "refresh_token" { props[HTTPCookiePropertyKey("HttpOnly")] = "TRUE" }
+                source = "old backup"
+            } else {
+                LogManager.shared.log("nhBridge", "\(name) missing and no backup")
+                continue
+            }
+            if let cookie = HTTPCookie(properties: props) {
+                await store.setCookie(cookie)
+                LogManager.shared.log("nhBridge", "restored \(name) from \(source) (len=\((props[.value] as? String)?.count ?? 0))")
+            }
+        }
+    }
+
+    /// Back up the current login cookies (after a successful call or a token refresh, which rotates them).
+    private func persistAuthCookies() async {
+        guard let wv = webView else { return }
+        let cookies = await wv.configuration.websiteDataStore.httpCookieStore.allCookies()
+            .filter { $0.domain.contains("nhentai") && NhentaiCookieManager.authCookieNames.contains($0.name) }
+        NhentaiCookieManager.saveAuthCookies(cookies)
+        await ensureAuthCookies()  // turn freshly set session cookies into persistent ones
+    }
+
     /// Auth cookies the app itself wrote are domain cookies (".nhentai.net": Keychain re-injection
     /// and the old API refresh). The site's own are host-only. When both exist for a name, the
     /// stale app copy gets sent / read first, so drop it.
@@ -341,7 +413,9 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             shape = j["shape"] as? String ?? ""
         }
         LogManager.shared.log("nhBridge", "site POST /auth/refresh: status=\(status) \(shape)")
-        return status >= 200 && status < 300
+        let ok = status >= 200 && status < 300
+        if ok { await persistAuthCookies() }
+        return ok
     }
 
     /// Diagnostics for the Favorites sync log: cookie names / domains / expiry / lengths, the page the
@@ -366,6 +440,8 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             LogManager.shared.log("nhBridge", "[\(label)] token #\(i): len=\(token.count) \(Self.jwtExpiryDescription(token))")
         }
         LogManager.shared.log("nhBridge", "[\(label)] keychain loggedIn=\(NhentaiCookieManager.isLoggedIn()) hasToken=\(NhentaiCookieManager.hasToken())")
+        let backup = NhentaiCookieManager.loadAuthCookieRecords().map { "\($0.key)(len=\($0.value["value"]?.count ?? 0) domain=\($0.value["domain"] ?? "?"))" }.sorted()
+        LogManager.shared.log("nhBridge", "[\(label)] login cookie backup: \(backup.isEmpty ? "none" : backup.joined(separator: ", ")); old backup names: \(NhentaiCookieManager.legacyCookieNames().joined(separator: ","))")
     }
 
     /// "JWT exp in 12 min" / "expired 3 h ago" / "not a JWT" (reads only the exp / iat claims)
@@ -421,6 +497,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         if !isReady { await initialize() }
         guard isReady else { throw URLError(.cannotConnectToHost) }
 
+        await ensureAuthCookies()
         await pruneDuplicateAuthCookies()
         await logAuthState("before")
         var last = AuthFetchError(status: 401, detail: "no access_token cookie - not logged in")
@@ -452,6 +529,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             for (i, token) in candidates.enumerated() {
                 if let data = try await attempt("User \(token)", label: "\(round) User #\(i)") {
                     NhentaiCookieManager.saveToken(token)
+                    await persistAuthCookies()
                     return data
                 }
             }
@@ -504,7 +582,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         let accessToken = accessTokenCookies
             .sorted { ($0.expiresDate ?? .distantPast) > ($1.expiresDate ?? .distantPast) }
             .first?.value ?? ""
-        LogManager.shared.log("nhBridge", "POST auth token: \(accessToken.prefix(20))... (from \(accessTokenCookies.count) cookies, values: \(accessTokenCookies.map { "\($0.value.prefix(10))..exp=\($0.expiresDate?.description.prefix(19) ?? "nil")" }))")
+        LogManager.shared.log("nhBridge", "POST auth token: len=\(accessToken.count) (from \(accessTokenCookies.count) cookies)")
 
         let js = """
         const headers = {'X-Requested-With': 'XMLHttpRequest'};
@@ -571,7 +649,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             return nil
         }
 
-        LogManager.shared.log("nhBridge", "refreshToken: refreshing with \(refreshToken.prefix(15))...")
+        LogManager.shared.log("nhBridge", "refreshToken: refreshing (len=\(refreshToken.count))")
 
         let js = """
         try {
@@ -607,7 +685,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         if status == 200, let bodyData = body.data(using: .utf8),
            let tokenJson = try? JSONSerialization.jsonObject(with: bodyData) as? [String: Any],
            let newAccess = tokenJson["access_token"] as? String {
-            LogManager.shared.log("nhBridge", "refreshToken: got new access_token \(newAccess.prefix(15))...")
+            LogManager.shared.log("nhBridge", "refreshToken: got new access_token (len=\(newAccess.count))")
             // 新しいトークンをdocument.cookieに直接セット
             let cookieStore = wv.configuration.websiteDataStore.httpCookieStore
             if let newRefresh = tokenJson["refresh_token"] as? String {

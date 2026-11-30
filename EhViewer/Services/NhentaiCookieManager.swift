@@ -107,6 +107,7 @@ nonisolated enum NhentaiCookieManager: Sendable {
         delete(key: "nh_cookies")
         // v2 API token もログアウト時に削除 (残すと再ログインまで古い認証が生き残る)
         delete(key: "nh_api_token")
+        delete(key: authCookiesKey)
         // 旧版の UserDefaults 平文バックアップ残骸も掃除 (restoreFromBackup は呼び出し元ゼロで廃止済)
         UserDefaults.standard.removeObject(forKey: UDKey.lastNhCookies)
         LogManager.shared.log("nhAuth", "cookies + api token cleared")
@@ -143,7 +144,7 @@ nonisolated enum NhentaiCookieManager: Sendable {
 
     static func saveToken(_ token: String) {
         save(key: "nh_api_token", value: token)
-        LogManager.shared.log("nhAuth", "API token saved (\(token.prefix(20))...)")
+        LogManager.shared.log("nhAuth", "API token saved (len=\(token.count))")
     }
 
     static func loadToken() -> String? {
@@ -152,5 +153,52 @@ nonisolated enum NhentaiCookieManager: Sendable {
 
     static func hasToken() -> Bool {
         loadToken() != nil
+    }
+
+    // MARK: - Login cookie backup (access_token / refresh_token)
+    //
+    // The site's login cookies are session cookies, which WebKit drops when the app is closed.
+    // They're backed up here with their attributes and put back by NhentaiWebBridge.
+
+    static let authCookieNames = ["access_token", "refresh_token"]
+    private static let authCookiesKey = "nh_auth_cookies"
+
+    /// name → ["value", "domain", "path", "secure", "httpOnly", "savedAt"]
+    static func loadAuthCookieRecords() -> [String: [String: String]] {
+        guard let json = load(key: authCookiesKey), let data = json.data(using: .utf8),
+              let dict = try? JSONSerialization.jsonObject(with: data) as? [String: [String: String]] else { return [:] }
+        return dict
+    }
+
+    static func saveAuthCookies(_ cookies: [HTTPCookie]) {
+        let auth = cookies.filter { authCookieNames.contains($0.name) && $0.domain.contains("nhentai") && !$0.value.isEmpty }
+        guard !auth.isEmpty else { return }
+        var dict = loadAuthCookieRecords()
+        for c in auth {
+            dict[c.name] = [
+                "value": c.value, "domain": c.domain, "path": c.path,
+                "secure": c.isSecure ? "1" : "0", "httpOnly": c.isHTTPOnly ? "1" : "0",
+                "savedAt": String(Int(Date().timeIntervalSince1970)),
+            ]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: dict),
+              let json = String(data: data, encoding: .utf8) else { return }
+        save(key: authCookiesKey, value: json)
+        LogManager.shared.log("nhAuth", "login cookies backed up: \(auth.map { "\($0.name)(len=\($0.value.count))" }.joined(separator: ", "))")
+    }
+
+    /// Value of a cookie from the older "name=value; ..." backup string
+    static func legacyCookieValue(_ name: String) -> String? {
+        guard let header = loadCookies() else { return nil }
+        for part in header.components(separatedBy: "; ") where part.hasPrefix(name + "=") {
+            let v = String(part.dropFirst(name.count + 1))
+            if !v.isEmpty { return v }
+        }
+        return nil
+    }
+
+    /// Names in the older backup string (diagnostics only)
+    static func legacyCookieNames() -> [String] {
+        (loadCookies() ?? "").components(separatedBy: "; ").compactMap { $0.split(separator: "=").first.map(String.init) }
     }
 }
