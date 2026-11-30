@@ -75,13 +75,14 @@ nonisolated struct TextGroup: Sendable {
 nonisolated enum PageOCR {
 
     #if canImport(UIKit)
+    /// Plain Vision text recognition. Rects in image pixels, top-left origin.
     static func recognize(cgImage: CGImage, languages: [String]) -> [OCRLine] {
         let width = CGFloat(cgImage.width), height = CGFloat(cgImage.height)
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = languages
         request.usesLanguageCorrection = true
-        request.minimumTextHeight = 0.008
+        request.minimumTextHeight = 0.006
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         do { try handler.perform([request]) } catch { return [] }
         let observations = request.results ?? []
@@ -94,6 +95,47 @@ nonisolated enum PageOCR {
                               width: b.width * width, height: b.height * height)
             return OCRLine(text: text, rect: rect, confidence: c.confidence)
         }
+    }
+
+    /// Vision reads vertical Japanese / Chinese columns poorly (it returns fragments or nothing,
+    /// which is why many bubbles were skipped). Rotating the page 90° counter-clockwise turns each
+    /// column into a normal left-to-right line, so a second pass on the rotated page finds them;
+    /// the boxes are mapped back to the page.
+    static func recognizeVertical(cgImage: CGImage, languages: [String]) -> [OCRLine] {
+        let w = cgImage.width, h = cgImage.height
+        guard let ctx = CGContext(data: nil, width: h, height: w, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return [] }
+        // CG coords (bottom-left): (X, Y) -> (H - Y, X) = rotate +90° then shift right by H
+        ctx.translateBy(x: CGFloat(h), y: 0)
+        ctx.rotate(by: .pi / 2)
+        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let rotated = ctx.makeImage() else { return [] }
+        let W = CGFloat(w)
+        return recognize(cgImage: rotated, languages: languages).compactMap { line in
+            // rotated top-left rect (rx, ry, rw, rh) -> page rect (W - ry - rh, rx, rh, rw)
+            let r = line.rect
+            let mapped = CGRect(x: W - r.maxY, y: r.minX, width: r.height, height: r.width)
+            // keep real columns only (horizontal page text comes out as garbage here)
+            guard mapped.height > mapped.width * 1.2, line.text.count >= 2 else { return nil }
+            return OCRLine(text: line.text, rect: mapped, confidence: line.confidence)
+        }
+    }
+
+    /// Both passes merged: vertical columns from the rotated pass replace overlapping fragments
+    /// from the normal pass.
+    static func recognizeAll(cgImage: CGImage, languages: [String], source: String) -> [OCRLine] {
+        let normal = recognize(cgImage: cgImage, languages: languages)
+        guard source.hasPrefix("ja") || source.hasPrefix("zh") else { return normal }
+        let vertical = recognizeVertical(cgImage: cgImage, languages: languages)
+        guard !vertical.isEmpty else { return normal }
+        func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
+            let i = a.intersection(b)
+            guard !i.isNull, i.width > 0, i.height > 0 else { return 0 }
+            return (i.width * i.height) / max(1, min(a.width * a.height, b.width * b.height))
+        }
+        let kept = normal.filter { n in !vertical.contains { overlap(n.rect, $0.rect) > 0.35 } }
+        return kept + vertical
     }
     #endif
 
@@ -146,7 +188,7 @@ nonisolated enum PageOCR {
 
     /// Drop OCR noise, page numbers, URLs / watermarks.
     static func shouldTranslate(_ g: TextGroup, source: String) -> Bool {
-        guard g.confidence >= 0.3 else { return false }
+        guard g.confidence >= 0.2 else { return false }
         let letters = g.text.unicodeScalars.filter { CharacterSet.letters.contains($0) }
         guard letters.count >= 2 else { return false }
         let lower = g.text.lowercased()
@@ -161,7 +203,8 @@ nonisolated enum PageOCR {
 
 nonisolated enum PageTranslationRenderer {
     #if canImport(UIKit)
-    /// Draw each translated group on a white rounded box, at a size readable on a phone.
+    /// Erase only the original lines and write the translation in the same orientation and at about
+    /// the original character size, with a white backing behind each written line only.
     static func render(original: UIImage, groups: [TextGroup]) -> UIImage? {
         guard let cg = original.cgImage else { return nil }
         let size = CGSize(width: cg.width, height: cg.height)
@@ -169,82 +212,108 @@ nonisolated enum PageTranslationRenderer {
         format.scale = 1
         format.opaque = true
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
-
-        // Font limits relative to the page so text stays legible when the page is fit to screen
-        let minFont = max(10, size.width / 44)
-        let maxFont = max(minFont, size.width / 20)
-
         return renderer.image { ctx in
             UIImage(cgImage: cg).draw(in: CGRect(origin: .zero, size: size))
             for g in groups where !g.translated.isEmpty {
-                draw(g, in: ctx.cgContext, pageSize: size, minFont: minFont, maxFont: maxFont)
+                draw(g, ctx: ctx.cgContext, page: size)
             }
         }
     }
 
-    private static func draw(_ g: TextGroup, in ctx: CGContext, pageSize: CGSize, minFont: CGFloat, maxFont: CGFloat) {
-        let pad = max(g.charSize * 0.35, minFont * 0.3)
-        let cover = g.rect.insetBy(dx: -pad, dy: -pad)
+    private struct Layout {
+        let storage: NSTextStorage
+        let manager: NSLayoutManager
+        let container: NSTextContainer
+        let lineRects: [CGRect]
+        let height: CGFloat
+    }
 
-        // Text box: vertical Japanese columns are tall and narrow, so give English some width
-        var box = cover
-        if g.isVertical || box.width < box.height * 0.6 {
-            let w = min(max(box.width, box.height * 0.8, minFont * 7), pageSize.width * 0.45)
-            box = CGRect(x: cover.midX - w / 2, y: cover.minY, width: w, height: cover.height)
-        }
-
-        let text = g.translated as NSString
+    private static func layout(_ text: String, font: CGFloat, width: CGFloat) -> Layout {
         let para = NSMutableParagraphStyle()
         para.alignment = .center
         para.lineBreakMode = .byWordWrapping
-        para.hyphenationFactor = 0.4
-        para.lineHeightMultiple = 0.92
-        func attrs(_ size: CGFloat) -> [NSAttributedString.Key: Any] {
-            [.font: UIFont.systemFont(ofSize: size, weight: .semibold),
-             .foregroundColor: UIColor.black,
-             .paragraphStyle: para]
+        para.hyphenationFactor = 0.5
+        para.lineHeightMultiple = 0.9
+        let storage = NSTextStorage(string: text, attributes: [
+            .font: UIFont.systemFont(ofSize: font, weight: .semibold),
+            .foregroundColor: UIColor.black,
+            .paragraphStyle: para,
+        ])
+        let manager = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        manager.ensureLayout(for: container)
+        var rects: [CGRect] = []
+        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, used, _, _, _ in
+            rects.append(used)
         }
-        func measure(_ size: CGFloat, width: CGFloat) -> CGSize {
-            text.boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude),
-                              options: [.usesLineFragmentOrigin, .usesFontLeading],
-                              attributes: attrs(size), context: nil).size
-        }
+        let height = manager.usedRect(for: container).height
+        return Layout(storage: storage, manager: manager, container: container, lineRects: rects, height: height)
+    }
 
-        // Largest font that fits the box (cap: a bit above the original character size)
-        var hi = min(maxFont, max(minFont, g.charSize * 1.05)), lo = minFont
-        if measure(hi, width: box.width).height <= box.height {
-            lo = hi
-        } else {
-            while hi - lo > 0.5 {
-                let mid = (lo + hi) / 2
-                if measure(mid, width: box.width).height <= box.height { lo = mid } else { hi = mid }
-            }
-        }
-        let font = lo
-        var textSize = measure(font, width: box.width)
-        // Still too tall at the minimum size: widen, then let it grow downward
-        if textSize.height > box.height {
-            let w = min(box.width * 1.4, pageSize.width * 0.6)
-            box = CGRect(x: box.midX - w / 2, y: box.minY, width: w, height: box.height)
-            textSize = measure(font, width: box.width)
-            if textSize.height > box.height {
-                box.size.height = min(textSize.height, pageSize.height * 0.5)
-            }
-        }
-        // Keep on the page
-        box.origin.x = min(max(0, box.origin.x), pageSize.width - box.width)
-        box.origin.y = min(max(0, box.origin.y), pageSize.height - box.height)
+    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize) {
+        let pad = max(1.5, g.charSize * 0.18)
 
-        let bg = cover.union(box).insetBy(dx: -font * 0.25, dy: -font * 0.2)
-        let radius = min(bg.width, bg.height) * 0.22
-        ctx.setFillColor(UIColor.white.withAlphaComponent(0.97).cgColor)
-        ctx.addPath(UIBezierPath(roundedRect: bg, cornerRadius: radius).cgPath)
+        // 1. erase the original lines only (rounded patches), not one big rectangle
+        ctx.setFillColor(UIColor.white.cgColor)
+        for r in g.lineRects {
+            let patch = r.insetBy(dx: -pad, dy: -pad)
+            ctx.addPath(UIBezierPath(roundedRect: patch, cornerRadius: min(patch.width, patch.height) * 0.3).cgPath)
+        }
         ctx.fillPath()
 
-        let drawRect = CGRect(x: box.minX, y: box.midY - textSize.height / 2,
-                              width: box.width, height: textSize.height)
-        text.draw(with: drawRect, options: [.usesLineFragmentOrigin, .usesFontLeading],
-                  attributes: attrs(font), context: nil)
+        // 2. layout area = the original text block, in the original orientation
+        let area = g.rect.insetBy(dx: -pad, dy: -pad)
+        let vertical = g.isVertical
+        let along = vertical ? area.height : area.width       // line length
+        let across = vertical ? area.width : area.height      // room for stacked lines
+
+        // 3. font: about the original character size, shrunk to fit, never below a readable floor
+        let minFont = max(9, page.width / 90)
+        let start = max(minFont, min(g.charSize * 0.9, page.width / 18))
+        var font = start
+        var lay = layout(g.translated, font: font, width: along)
+        if lay.height > across {
+            var lo = minFont, hi = start
+            while hi - lo > 0.5 {
+                let mid = (lo + hi) / 2
+                if layout(g.translated, font: mid, width: along).height <= across { lo = mid } else { hi = mid }
+            }
+            font = lo
+            lay = layout(g.translated, font: font, width: along)
+        }
+        // still too much text at the floor: let it run past the block (down / to the left), capped
+        let stack = min(lay.height, max(across, along * 2.2))
+        let overflow = lay.height > across
+
+        // 4. text space -> page transform
+        ctx.saveGState()
+        if vertical {
+            // rotate 90° clockwise: lines run downward, stacked right-to-left like Japanese columns
+            var x = overflow ? area.maxX : area.maxX - (across - stack) / 2
+            x = min(max(x, stack), page.width)
+            ctx.translateBy(x: x, y: area.minY)
+            ctx.rotate(by: .pi / 2)
+        } else {
+            var y = overflow ? area.minY : area.minY + (across - stack) / 2
+            y = min(max(0, y), page.height - stack)
+            ctx.translateBy(x: area.minX, y: y)
+        }
+
+        // 5. white backing behind each written line, then the text
+        let back = font * 0.15
+        ctx.setFillColor(UIColor.white.withAlphaComponent(0.96).cgColor)
+        for r in lay.lineRects where r.width > 0 {
+            let b = r.insetBy(dx: -back, dy: -back * 0.4)
+            ctx.addPath(UIBezierPath(roundedRect: b, cornerRadius: b.height * 0.25).cgPath)
+        }
+        ctx.fillPath()
+        UIGraphicsPushContext(ctx)
+        lay.manager.drawGlyphs(forGlyphRange: lay.manager.glyphRange(for: lay.container), at: .zero)
+        UIGraphicsPopContext()
+        ctx.restoreGState()
     }
     #endif
 }
@@ -352,7 +421,7 @@ final class PageTranslationEngine: ObservableObject {
             let langs = TranslationLanguages.ocrLanguages(source: sourceLang)
             let src = sourceLang
             groups = await Task.detached(priority: .userInitiated) {
-                PageOCR.group(PageOCR.recognize(cgImage: cg, languages: langs), source: src)
+                PageOCR.group(PageOCR.recognizeAll(cgImage: cg, languages: langs, source: src), source: src)
             }.value
             #else
             groups = []

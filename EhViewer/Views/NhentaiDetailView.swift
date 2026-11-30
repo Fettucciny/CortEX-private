@@ -12,6 +12,7 @@ struct NhentaiDetailView: View {
     @State private var isFavorited: Bool
     @State private var cortexSearchURL: URL?
     @State private var showFavFailedAlert = false
+    @State private var showVersionSearch = false
     @State private var favFailedGalleryId: Int = 0
 
     private var gallery: NhentaiClient.NhGallery { detail.gallery ?? initialGallery }
@@ -53,6 +54,9 @@ struct NhentaiDetailView: View {
         .id(initialGallery.id)
         .sheet(item: $cortexSearchURL) { url in
             InAppBrowserView(url: url)
+        }
+        .sheet(isPresented: $showVersionSearch) {
+            NhVersionResultsView(source: gallery)
         }
         .alert("Failed to sync to server", isPresented: $showFavFailedAlert) {
             Button("Complete in Safari") {
@@ -311,6 +315,20 @@ struct NhentaiDetailView: View {
 
     private var actionButtons: some View {
         VStack(spacing: 8) {
+            // Other-language versions (Chinese first, English fallback); hidden for Chinese galleries
+            if !NhVersionFinder.isChinese(gallery) {
+                Button {
+                    showVersionSearch = true
+                } label: {
+                    Label("Find Chinese Version", systemImage: "globe.asia.australia.fill")
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.teal.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .foregroundStyle(Color.teal)
+                        .bold()
+                }
+            }
+
             // 最初から読む
             Button {
                 HistoryManager.shared.recordNhentai(gallery: gallery, page: 0)
