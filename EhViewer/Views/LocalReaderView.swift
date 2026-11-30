@@ -775,7 +775,7 @@ struct LocalReaderView: View {
         }
 
         // ダウンロード画像は常にフル画質 → 常にNE人物セグメンテーション適用
-        let usePersonSeg = !enhanceFilterOn && !hdrOn && !useAI && !denoiseOn
+        let usePersonSeg = UserDefaults.standard.bool(forKey: UDKey.personEnhancement) && !enhanceFilterOn && !hdrOn && !useAI && !denoiseOn
 
         let capturedIndex = index
         let capturedGid = meta.gid

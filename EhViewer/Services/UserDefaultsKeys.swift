@@ -18,6 +18,8 @@ nonisolated enum UDKey {
     static let hdrEnhancement = "hdrEnhancement"
     static let imageEnhanceFilter = "imageEnhanceFilter"
     static let aiImageProcessing = "aiImageProcessing"
+    /// Neural Engine person-segmentation enhancement on every page (was always on; now opt-in, off by default)
+    static let personEnhancement = "personEnhancement"
     static let denoiseEnabled = "denoiseEnabled"
     static let noFilterMode = "noFilterMode"
     static let useMetalPipeline = "useMetalPipeline"

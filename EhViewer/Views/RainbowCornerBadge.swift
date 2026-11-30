@@ -24,7 +24,8 @@ nonisolated enum FullColorTag {
 }
 
 /// Rainbow wedge for the top-right corner of a cover. Place it in an overlay *before* the cover's
-/// clip shape so the rounded corner trims it.
+/// clip shape so the rounded corner trims it. Size it at ~3.5x the corner radius, or the rounding
+/// eats the tip and the wedge no longer meets the edges.
 struct RainbowCornerBadge: View {
     var size: CGFloat = 24
 
@@ -39,7 +40,6 @@ struct RainbowCornerBadge: View {
                 DiagonalEdge().stroke(.white.opacity(0.85), lineWidth: max(1, size / 22))
             }
             .frame(width: size, height: size)
-            .shadow(color: .black.opacity(0.25), radius: 1.5)
             .accessibilityLabel("Full color")
     }
 

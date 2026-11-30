@@ -186,7 +186,7 @@ struct HistoryView: View {
             // NhentaiCardViewと同じcache優先 + v2 path対応
             NhentaiCoverView(gallery: entry.gallery)
                 .frame(width: 80, height: 110)
-                .fullColorCorner(FullColorTag.isFullColor(entry.gallery), size: 20)
+                .fullColorCorner(FullColorTag.isFullColor(entry.gallery), size: 30)
                 .clipShape(RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {

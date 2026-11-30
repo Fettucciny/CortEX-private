@@ -254,7 +254,7 @@ struct GalleryCardView: View {
         HStack(alignment: .top, spacing: 12) {
             CachedImageView(url: gallery.coverURL, host: .exhentai, gid: gallery.gid)
                 .frame(width: 80, height: 110)
-                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 20)
+                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 30)
                 .clipShape(RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous))
                 .background(
                     RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous)

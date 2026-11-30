@@ -38,7 +38,7 @@ extension ReaderViewModel {
             }
 
             // 標準画質モード: NE人物セグメンテーション
-            let usePersonSeg = (mode == 2) && !enhanceFilterOn && !hdrOn && !useAI && !denoiseOn
+            let usePersonSeg = (mode == 2) && UserDefaults.standard.bool(forKey: UDKey.personEnhancement) && !enhanceFilterOn && !hdrOn && !useAI && !denoiseOn
 
             // フィルタ不要ならそのまま表示
             if !enhanceFilterOn && !hdrOn && !useAI && !denoiseOn && !usePersonSeg {
@@ -96,7 +96,7 @@ extension ReaderViewModel {
 
                 // NE人物セグメンテーション
                 #if canImport(UIKit)
-                if usePersonSeg || mode == 2 {
+                if usePersonSeg || (mode == 2 && UserDefaults.standard.bool(forKey: UDKey.personEnhancement)) {
                     if let enhanced = LanczosUpscaler.shared.applyPersonSegmentation(result) {
                         result = enhanced
                     }

@@ -35,7 +35,7 @@ fileprivate struct AnimEnhanceConfig: Hashable {
         let enh = UserDefaults.standard.bool(forKey: UDKey.imageEnhanceFilter)
         let den = UserDefaults.standard.bool(forKey: UDKey.denoiseEnabled)
         let hdrRaw = UserDefaults.standard.bool(forKey: UDKey.hdrEnhancement)
-        return AnimEnhanceConfig(enhanceFilter: enh, denoise: den, hdr: hdrRaw && !enh, personSeg: true)
+        return AnimEnhanceConfig(enhanceFilter: enh, denoise: den, hdr: hdrRaw && !enh, personSeg: UserDefaults.standard.bool(forKey: UDKey.personEnhancement))
     }
 }
 

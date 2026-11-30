@@ -179,7 +179,7 @@ struct ForYouView: View {
             Color.clear
                 .aspectRatio(0.7, contentMode: .fit)
                 .overlay { NhentaiCoverView(gallery: gallery) }
-                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 22)
+                .fullColorCorner(FullColorTag.isFullColor(gallery), size: 34)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
                     Text("\(gallery.num_pages)P")

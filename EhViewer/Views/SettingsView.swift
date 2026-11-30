@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var animatedCacheMB: Int = 0
     @State private var showClearAnimatedConfirm = false
     @AppStorage(UDKey.onlineQualityMode) private var onlineQualityMode = 2
+    @AppStorage(UDKey.personEnhancement) private var personEnhancement = false
     @AppStorage(UDKey.downloadQualityMode) private var downloadQualityMode = 2
     @AppStorage(UDKey.aiImageProcessing) private var aiImageProcessing = false
     @AppStorage(UDKey.hdrEnhancement) private var hdrEnhancement = false
@@ -324,6 +325,9 @@ struct SettingsView: View {
                     Toggle("Image Enhancement Filter", isOn: $imageEnhanceFilter)
                     Toggle("HDR-style Enhancement", isOn: $hdrEnhancement)
                     Toggle("AI Super Resolution", isOn: $aiImageProcessing)
+                    Toggle("Person enhancement (Neural Engine)", isOn: $personEnhancement)
+                    Text("Brightens people in every page using the Neural Engine. Makes page loading slower; off by default.")
+                        .font(.caption2).foregroundStyle(.secondary)
 
                     if !CoreMLImageProcessor.shared.modelAvailable {
                         Text("AI Super-Resolution: Model not found").font(.caption2).foregroundStyle(.secondary)

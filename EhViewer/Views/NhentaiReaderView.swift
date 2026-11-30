@@ -936,7 +936,7 @@ struct NhentaiReaderView: View {
 
             // Neural Engine 人物セグメンテーション（デフォルト補正）
             #if canImport(UIKit)
-            if let enhanced = LanczosUpscaler.shared.applyPersonSegmentation(result) {
+            if UserDefaults.standard.bool(forKey: UDKey.personEnhancement), let enhanced = LanczosUpscaler.shared.applyPersonSegmentation(result) {
                 result = enhanced
             }
             #endif
