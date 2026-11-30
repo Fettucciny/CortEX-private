@@ -71,6 +71,13 @@
 			</dict>
 		</dict>
 	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Used to reach your own translation server on your home network.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to scan ISBN/EAN barcodes to add books to your wishlist.</string>
 </dict>

@@ -38,6 +38,12 @@ nonisolated enum UDKey {
     static let translationMode = "translationMode"
     static let translationLang = "translationLang"
     static let translationSourceLang = "translationSourceLang"
+    /// "apple" (on-device) or "server" (self-hosted Sakura, Japanese → Chinese)
+    static let translationEngine = "translationEngine"
+    static let translationServerURL = "translationServerURL"
+    static let translationServerModel = "translationServerModel"
+    /// Sakura glossary, one "src->dst #note" per line
+    static let translationGlossary = "translationGlossary"
     static let tagTranslation = "tagTranslation"
 
     // MARK: - CORTEX PROTOCOL

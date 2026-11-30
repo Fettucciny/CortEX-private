@@ -27,6 +27,12 @@ struct SettingsView: View {
     @AppStorage(UDKey.translationMode) private var translationMode = false
     @AppStorage(UDKey.translationLang) private var translationLang = "en"
     @AppStorage(UDKey.translationSourceLang) private var translationSourceLang = "auto"
+    @AppStorage(UDKey.translationEngine) private var translationEngine = "apple"
+    @AppStorage(UDKey.translationServerURL) private var translationServerURL = ServerTranslator.defaultURL
+    @AppStorage(UDKey.translationServerModel) private var translationServerModel = ServerTranslator.defaultModel
+    @AppStorage(UDKey.translationGlossary) private var translationGlossary = ""
+    @State private var serverTesting = false
+    @State private var serverTestResult: String?
     @AppStorage(UDKey.autoSaveOnRead) private var autoSaveOnRead = false
     @State private var favBackupURL: URL?
     @State private var showImportPicker = false
@@ -368,6 +374,8 @@ struct SettingsView: View {
                         TranslationService.shared.clearCache()
                     }
                 }
+
+                translationServerSection
 
                 // 8. セキュリティ
                 Section("Security") {
@@ -977,6 +985,80 @@ struct SettingsView: View {
             Text("Used for favorites sync, the favorite button and nhentai's higher rate limits; the website login stays as a fallback. The key is stored in the iPhone Keychain and never shown in logs. The blacklist is the one set on your nhentai account.")
                 .font(.caption2)
         }
+    }
+
+    /// Translation engine: Apple on-device, or the home server (SakuraLLM, Japanese → Chinese)
+    @ViewBuilder
+    private var translationServerSection: some View {
+        Section {
+            Picker("Engine", selection: $translationEngine) {
+                Text("Apple (on-device)").tag("apple")
+                Text("Home server (Sakura)").tag("server")
+            }
+            if translationEngine == "server" {
+                LabeledContent("Server URL") {
+                    TextField(ServerTranslator.defaultURL, text: $translationServerURL)
+                        .multilineTextAlignment(.trailing)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                LabeledContent("Model") {
+                    TextField(ServerTranslator.defaultModel, text: $translationServerModel)
+                        .multilineTextAlignment(.trailing)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Glossary (one per line, 原文->译文 #备注)")
+                        .font(.caption).foregroundStyle(.secondary)
+                    TextEditor(text: $translationGlossary)
+                        .font(.system(.footnote, design: .monospaced))
+                        .frame(minHeight: 90)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("Example: ゆい->结衣   or   先輩->学姐 #女性")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                Button {
+                    Task { await testTranslationServer() }
+                } label: {
+                    HStack {
+                        Text("Test Server")
+                        if serverTesting { Spacer(); ProgressView() }
+                    }
+                }
+                .disabled(serverTesting)
+                if let serverTestResult {
+                    Text(serverTestResult).font(.caption).textSelection(.enabled)
+                }
+            }
+        } header: {
+            Text("Translation Engine")
+        } footer: {
+            if translationEngine == "server" {
+                Text("The server translates Japanese → Chinese (Traditional is converted on the phone). Other language pairs, and pages when the server can't be reached, use Apple's translator. Away from home, the server is reached through your VPN.")
+            }
+        }
+    }
+
+    private func testTranslationServer() async {
+        guard let settings = ServerTranslator.current() else {
+            serverTestResult = "Enter a valid URL, e.g. \(ServerTranslator.defaultURL)"
+            return
+        }
+        serverTesting = true
+        serverTestResult = nil
+        let start = Date()
+        do {
+            let out = try await ServerTranslator.translate(["おい、待てよ！", "先輩、明日も来てくれますか？"],
+                                                           history: nil, settings: settings)
+            serverTestResult = String(format: "OK in %.1f s: ", Date().timeIntervalSince(start))
+                + out.joined(separator: " / ")
+        } catch {
+            serverTestResult = "Failed: \(error.localizedDescription)"
+        }
+        serverTesting = false
     }
 
     private func saveAPIKey() async {

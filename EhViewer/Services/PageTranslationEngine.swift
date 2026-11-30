@@ -715,6 +715,8 @@ final class PageTranslationEngine: ObservableObject {
     /// page → (width, translated groups), lets a released translated bitmap be redrawn without OCR
     private var groupCache: [Int: (width: Int, groups: [TextGroup])] = [:]
     private var failed: [Int: Int] = [:]
+    /// after a network failure the server is skipped (Apple translator) until this time
+    private var serverRetryAfter = Date.distantPast
     @Published private(set) var statusMessage: String?
 
     private let minPageWidth = 400
@@ -730,12 +732,16 @@ final class PageTranslationEngine: ObservableObject {
             LogManager.shared.log("Translation", "source == target, nothing to do")
             return
         }
-        do {
-            // Shows the system download sheet if the language pack is missing
-            try await session.prepareTranslation()
-        } catch {
-            LogManager.shared.log("Translation", "prepareTranslation failed: \(error.localizedDescription)")
-            statusMessage = "Translation unavailable: \(error.localizedDescription)"
+        if ServerTranslator.handles(source: sourceLang, target: targetLang) {
+            LogManager.shared.log("Translation", "using the home server (Apple translator as fallback)")
+        } else {
+            do {
+                // Shows the system download sheet if the language pack is missing
+                try await session.prepareTranslation()
+            } catch {
+                LogManager.shared.log("Translation", "prepareTranslation failed: \(error.localizedDescription)")
+                statusMessage = "Translation unavailable: \(error.localizedDescription)"
+            }
         }
 
         var consecutiveErrors = 0
@@ -776,6 +782,14 @@ final class PageTranslationEngine: ObservableObject {
         return nil
     }
 
+    /// The previous page's translation, as context for the server (last ~300 characters)
+    private func history(before page: Int) -> String? {
+        guard page > 0, let prev = groupCache[page - 1]?.groups, !prev.isEmpty else { return nil }
+        let text = prev.map(\.translated).filter { !$0.isEmpty }.joined(separator: "\n")
+        guard !text.isEmpty else { return nil }
+        return String(text.suffix(300))
+    }
+
     private func translate(page: Int, source: TranslationPageSource, session: TranslationSession,
                            sourceLang: String, targetLang: String) async -> Bool {
         guard let original = source.originalImage(for: page) else { return true }
@@ -804,21 +818,49 @@ final class PageTranslationEngine: ObservableObject {
                 done[page] = width
                 return true
             }
-            let requests = groups.enumerated().map {
-                TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
-            }
-            do {
-                let responses = try await session.translations(from: requests)
-                for r in responses {
-                    guard let id = r.clientIdentifier, let i = Int(id), i < groups.count else { continue }
-                    let t = r.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    groups[i].translated = t.caseInsensitiveCompare(groups[i].text) == .orderedSame ? "" : t
+            var viaServer = false
+            if ServerTranslator.handles(source: sourceLang, target: targetLang), Date() >= serverRetryAfter {
+                if let settings = ServerTranslator.current() {
+                    let t0 = Date()
+                    do {
+                        var out = try await ServerTranslator.translate(groups.map(\.text), history: history(before: page),
+                                                                       settings: settings)
+                        if targetLang == "zh-Hant" { out = out.map(ServerTranslator.toTraditional) }
+                        for i in groups.indices where i < out.count {
+                            groups[i].translated = out[i] == groups[i].text ? "" : out[i]
+                        }
+                        viaServer = true
+                        statusMessage = nil
+                        LogManager.shared.log("Translation", String(format: "page %d: server %.1f s, %d bubbles",
+                                                                    page, Date().timeIntervalSince(t0), groups.count))
+                    } catch {
+                        LogManager.shared.log("Translation", "page \(page): server failed: \(error.localizedDescription)")
+                        statusMessage = "\(error.localizedDescription). Using Apple translation."
+                        if (error as? ServerTranslator.Failure)?.isNetwork == true {
+                            serverRetryAfter = Date().addingTimeInterval(60)
+                        }
+                    }
+                } else {
+                    statusMessage = "Translation server URL is invalid. Using Apple translation."
                 }
-            } catch {
-                LogManager.shared.log("Translation", "page \(page): translate error \(error.localizedDescription)")
-                statusMessage = "Translation failed: \(error.localizedDescription)"
-                failed[page] = width
-                return false
+            }
+            if !viaServer {
+                let requests = groups.enumerated().map {
+                    TranslationSession.Request(sourceText: $0.element.text, clientIdentifier: String($0.offset))
+                }
+                do {
+                    let responses = try await session.translations(from: requests)
+                    for r in responses {
+                        guard let id = r.clientIdentifier, let i = Int(id), i < groups.count else { continue }
+                        let t = r.targetText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        groups[i].translated = t.caseInsensitiveCompare(groups[i].text) == .orderedSame ? "" : t
+                    }
+                } catch {
+                    LogManager.shared.log("Translation", "page \(page): translate error \(error.localizedDescription)")
+                    statusMessage = "Translation failed: \(error.localizedDescription)"
+                    failed[page] = width
+                    return false
+                }
             }
             groups = groups.filter { !$0.translated.isEmpty }
             groupCache[page] = (width, groups)
