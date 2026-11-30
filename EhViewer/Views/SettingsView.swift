@@ -190,6 +190,11 @@ struct SettingsView: View {
                         }
                     }
 
+                    Toggle("Notify about original Cort:EX releases", isOn: Binding(
+                        get: { !UpdateChecker.isUpstreamDisabled },
+                        set: { UpdateChecker.isUpstreamDisabled = !$0 }
+                    ))
+
                     Button {
                         Task { await checkForUpdate() }
                     } label: {
