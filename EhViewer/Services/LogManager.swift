@@ -234,7 +234,7 @@ actor PageFilterGate {
 /// in the app (Favorites → Sync log) without turning on debug logging. No cookie or token values
 /// are logged by those categories, only names, lengths and HTTP statuses.
 nonisolated enum SyncDiagnostics {
-    private static let categories: Set<String> = ["nhFav", "nhBridge", "nhAuth", "BioAuth", "ForYou", "nhLoad"]
+    private static let categories: Set<String> = ["nhFav", "nhBridge", "nhAuth", "BioAuth", "ForYou", "nhLoad", "Translation"]
     private static let lock = NSLock()
     nonisolated(unsafe) private static var lines: [String] = []
     private static let maxLines = 400

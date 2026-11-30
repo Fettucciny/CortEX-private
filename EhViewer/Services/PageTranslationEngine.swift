@@ -97,44 +97,190 @@ nonisolated enum PageOCR {
         }
     }
 
-    /// Vision reads vertical Japanese / Chinese columns poorly (it returns fragments or nothing,
-    /// which is why many bubbles were skipped). Rotating the page 90° counter-clockwise turns each
-    /// column into a normal left-to-right line, so a second pass on the rotated page finds them;
-    /// the boxes are mapped back to the page.
-    static func recognizeVertical(cgImage: CGImage, languages: [String]) -> [OCRLine] {
-        let w = cgImage.width, h = cgImage.height
+    static func overlapRatio(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let i = a.intersection(b)
+        guard !i.isNull, i.width > 0, i.height > 0 else { return 0 }
+        return (i.width * i.height) / max(1, min(a.width * a.height, b.width * b.height))
+    }
+
+    /// The page rotated 90° counter-clockwise: vertical columns become horizontal lines.
+    private static func rotatedCCW(_ cg: CGImage) -> CGImage? {
+        let w = cg.width, h = cg.height
         guard let ctx = CGContext(data: nil, width: h, height: w, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return [] }
+                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
         // CG coords (bottom-left): (X, Y) -> (H - Y, X) = rotate +90° then shift right by H
         ctx.translateBy(x: CGFloat(h), y: 0)
         ctx.rotate(by: .pi / 2)
-        ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: w, height: h))
-        guard let rotated = ctx.makeImage() else { return [] }
-        let W = CGFloat(w)
-        return recognize(cgImage: rotated, languages: languages).compactMap { line in
-            // rotated top-left rect (rx, ry, rw, rh) -> page rect (W - ry - rh, rx, rh, rw)
-            let r = line.rect
-            let mapped = CGRect(x: W - r.maxY, y: r.minX, width: r.height, height: r.width)
-            // keep real columns only (horizontal page text comes out as garbage here)
-            guard mapped.height > mapped.width * 1.2, line.text.count >= 2 else { return nil }
-            return OCRLine(text: line.text, rect: mapped, confidence: line.confidence)
-        }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
     }
 
-    /// Both passes merged: vertical columns from the rotated pass replace overlapping fragments
-    /// from the normal pass.
+    /// Where the vertical columns are. In the rotated page Vision still finds each column as a line,
+    /// but its characters lie on their side and are read as junk, so only the boxes are used here.
+    static func detectColumns(cgImage: CGImage, languages: [String]) -> [CGRect] {
+        guard let rotated = rotatedCCW(cgImage) else { return [] }
+        let W = CGFloat(cgImage.width)
+        let rw = CGFloat(rotated.width), rh = CGFloat(rotated.height)
+        let page = CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height)
+        /// normalized bottom-left box in the rotated image -> top-left page rect
+        func toPage(_ b: CGRect) -> CGRect {
+            let r = CGRect(x: b.minX * rw, y: (1 - b.maxY) * rh, width: b.width * rw, height: b.height * rh)
+            return CGRect(x: W - r.maxY, y: r.minX, width: r.height, height: r.width)
+        }
+        let recognize = VNRecognizeTextRequest()
+        recognize.recognitionLevel = .accurate
+        recognize.recognitionLanguages = languages
+        recognize.usesLanguageCorrection = false
+        recognize.minimumTextHeight = 0.006
+        let detect = VNDetectTextRectanglesRequest()
+        let handler = VNImageRequestHandler(cgImage: rotated, options: [:])
+        try? handler.perform([recognize, detect])
+        var boxes = (recognize.results ?? []).map { toPage($0.boundingBox) }
+        for obs in detect.results ?? [] {
+            let r = toPage(obs.boundingBox)
+            if !boxes.contains(where: { overlapRatio($0, r) > 0.2 }) { boxes.append(r) }
+        }
+        return boxes
+            .filter { $0.height > $0.width * 1.2 && $0.width >= 8 }
+            .map { $0.insetBy(dx: -$0.width * 0.08, dy: -$0.width * 0.08).intersection(page) }
+            .filter { !$0.isNull && $0.width >= 8 }
+    }
+
+    /// A column cut into character cells (page rects, top to bottom), from the gaps between glyphs.
+    private static func cells(of col: CGRect, in cg: CGImage) -> [CGRect] {
+        let r = col.integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard r.width >= 6, r.height >= 6, let crop = cg.cropping(to: r) else { return [] }
+        let w = Int(r.width), h = Int(r.height)
+        var px = [UInt8](repeating: 255, count: w * h)
+        let ok = px.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                      space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard ok else { return [] }
+        // dark pixels per row (row 0 = top)
+        let minInk = max(1, w / 40)
+        var segs: [(Int, Int)] = []
+        var start = -1
+        for y in 0..<h {
+            var n = 0
+            let row = y * w
+            for x in 0..<w where px[row + x] < 110 { n += 1 }
+            if n >= minInk {
+                if start < 0 { start = y }
+            } else if start >= 0 {
+                segs.append((start, y)); start = -1
+            }
+        }
+        if start >= 0 { segs.append((start, h)) }
+        guard !segs.isEmpty else { return [] }
+
+        let size = max(4, r.width / 1.16)  // character size (the box was padded by 8% a side)
+        // pieces of one character (二, 小, dakuten…) join up; touching characters are split evenly
+        var merged: [(Int, Int)] = []
+        for seg in segs {
+            if let last = merged.last, CGFloat(seg.1 - last.0) <= size * 1.15 {
+                merged[merged.count - 1].1 = seg.1
+            } else {
+                merged.append(seg)
+            }
+        }
+        var out: [CGRect] = []
+        for m in merged {
+            let len = CGFloat(m.1 - m.0)
+            let k = len > size * 1.5 ? max(2, Int((len / size).rounded())) : 1
+            for j in 0..<k {
+                let y0 = CGFloat(m.0) + len * CGFloat(j) / CGFloat(k)
+                let y1 = CGFloat(m.0) + len * CGFloat(j + 1) / CGFloat(k)
+                out.append(CGRect(x: r.minX, y: r.minY + y0, width: r.width, height: y1 - y0))
+            }
+        }
+        return out
+    }
+
+    /// Reads vertical columns with their characters upright: each column's cells are laid side by side
+    /// as one horizontal line on a blank canvas, and a batch of lines is read in one Vision pass.
+    static func readColumns(_ cols: [CGRect], cgImage: CGImage, languages: [String]) -> [OCRLine] {
+        var out: [OCRLine] = []
+        var i = 0
+        while i < cols.count {
+            let batch = Array(cols[i..<min(cols.count, i + 12)])
+            out += readColumnBatch(batch, cgImage: cgImage, languages: languages)
+            i += 12
+        }
+        return out
+    }
+
+    private static func readColumnBatch(_ cols: [CGRect], cgImage cg: CGImage, languages: [String]) -> [OCRLine] {
+        let S: CGFloat = 48           // character height on the canvas
+        let rowH = S * 2              // one line per column, a blank line between
+        let cellLists = cols.map { cells(of: $0, in: cg) }
+        let scales = cols.map { S / max(4, $0.width / 1.16) }
+        var maxW: CGFloat = S * 4
+        for (n, list) in cellLists.enumerated() {
+            maxW = max(maxW, list.reduce(0) { $0 + $1.width * scales[n] })
+        }
+        let cw = Int(maxW + S), ch = Int(rowH * CGFloat(cols.count) + S)
+        guard let ctx = CGContext(data: nil, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return [] }
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fill(CGRect(x: 0, y: 0, width: cw, height: ch))
+        ctx.interpolationQuality = .high
+        for (row, list) in cellLists.enumerated() {
+            var x = S / 2
+            let center = S / 2 + CGFloat(row) * rowH + rowH / 2   // top-left coordinates
+            for c in list {
+                guard let img = cg.cropping(to: c.integral) else { continue }
+                let w = c.width * scales[row], h = c.height * scales[row]
+                let top = center - h / 2
+                ctx.draw(img, in: CGRect(x: x, y: CGFloat(ch) - top - h, width: w, height: h))
+                x += w
+            }
+        }
+        guard let canvas = ctx.makeImage() else { return [] }
+
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = languages
+        request.usesLanguageCorrection = true
+        request.minimumTextHeight = Float(S * 0.4 / CGFloat(ch))
+        let handler = VNImageRequestHandler(cgImage: canvas, options: [:])
+        do { try handler.perform([request]) } catch { return [] }
+
+        var parts: [Int: [(x: CGFloat, text: String, conf: Float)]] = [:]
+        for obs in request.results ?? [] {
+            guard let c = obs.topCandidates(1).first else { continue }
+            let midY = (1 - obs.boundingBox.midY) * CGFloat(ch)
+            let row = Int((midY - S / 2) / rowH)
+            guard row >= 0, row < cols.count else { continue }
+            parts[row, default: []].append((obs.boundingBox.minX, c.string, c.confidence))
+        }
+        var out: [OCRLine] = []
+        for (row, list) in parts {
+            let sorted = list.sorted { $0.x < $1.x }
+            let text = sorted.map(\.text).joined()
+                .replacingOccurrences(of: " ", with: "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            let conf = sorted.map(\.conf).reduce(0, +) / Float(sorted.count)
+            out.append(OCRLine(text: text, rect: cols[row], confidence: conf))
+        }
+        return out
+    }
+
+    /// Both passes merged: vertical columns, read upright, replace overlapping fragments from the
+    /// normal pass.
     static func recognizeAll(cgImage: CGImage, languages: [String], source: String) -> [OCRLine] {
         let normal = recognize(cgImage: cgImage, languages: languages)
         guard source.hasPrefix("ja") || source.hasPrefix("zh") else { return normal }
-        let vertical = recognizeVertical(cgImage: cgImage, languages: languages)
-        guard !vertical.isEmpty else { return normal }
-        func overlap(_ a: CGRect, _ b: CGRect) -> CGFloat {
-            let i = a.intersection(b)
-            guard !i.isNull, i.width > 0, i.height > 0 else { return 0 }
-            return (i.width * i.height) / max(1, min(a.width * a.height, b.width * b.height))
-        }
-        let kept = normal.filter { n in !vertical.contains { overlap(n.rect, $0.rect) > 0.35 } }
+        let cols = detectColumns(cgImage: cgImage, languages: languages)
+        let vertical = readColumns(cols, cgImage: cgImage, languages: languages).filter { $0.confidence >= 0.2 }
+        let kept = normal.filter { n in !vertical.contains { overlapRatio(n.rect, $0.rect) > 0.35 } }
+        LogManager.shared.log("Translation", "OCR: \(normal.count) lines, \(cols.count) columns found, \(vertical.count) read, \(kept.count + vertical.count) total")
         return kept + vertical
     }
     #endif
@@ -165,9 +311,12 @@ nonisolated enum PageOCR {
 
         let noSpaces = TranslationLanguages.joinsWithoutSpaces(source)
         var groups: [TextGroup] = []
-        for (_, members) in buckets {
-            let verticalCount = members.filter(\.isVertical).count
-            let vertical = verticalCount * 2 >= members.count && verticalCount > 0
+        for (_, all) in buckets {
+            let verticalCount = all.filter(\.isVertical).count
+            let vertical = verticalCount * 2 >= all.count && verticalCount > 0
+            // furigana beside vertical text: much thinner columns, not part of the sentence (still erased)
+            let biggest = all.map(\.charSize).max() ?? 0
+            let members = vertical && all.count > 1 ? all.filter { $0.charSize >= biggest * 0.62 } : all
             let ordered: [OCRLine] = vertical
                 // vertical Japanese: columns right → left
                 ? members.sorted { $0.rect.midX > $1.rect.midX }
@@ -180,7 +329,7 @@ nonisolated enum PageOCR {
             let rect = members.dropFirst().reduce(members[0].rect) { $0.union($1.rect) }
             let charSize = members.map(\.charSize).sorted()[members.count / 2]
             let conf = members.map(\.confidence).reduce(0, +) / Float(members.count)
-            groups.append(TextGroup(text: text, rect: rect, lineRects: members.map(\.rect),
+            groups.append(TextGroup(text: text, rect: rect, lineRects: all.map(\.rect),
                                     isVertical: vertical, charSize: charSize, confidence: conf))
         }
         return groups.filter { shouldTranslate($0, source: source) }
