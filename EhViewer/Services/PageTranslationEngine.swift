@@ -161,14 +161,26 @@ nonisolated enum PageOCR {
             return true
         }
         guard ok else { return [] }
-        // dark pixels per row (row 0 = top)
+        // Ink = clearly darker than the column's paper. Relative, so coloured (pink, orange) text counts too.
+        var hist = [Int](repeating: 0, count: 256)
+        for v in px { hist[Int(v)] += 1 }
+        func percentile(_ q: Double) -> Int {
+            let target = Int(Double(px.count) * q)
+            var acc = 0
+            for v in 0..<256 { acc += hist[v]; if acc > target { return v } }
+            return 255
+        }
+        let paper = percentile(0.85), darkest = percentile(0.02)
+        guard paper - darkest >= 40 else { return [] }
+        let inkBelow = UInt8(darkest + (paper - darkest) / 2)
+        // ink pixels per row (row 0 = top)
         let minInk = max(1, w / 40)
         var segs: [(Int, Int)] = []
         var start = -1
         for y in 0..<h {
             var n = 0
             let row = y * w
-            for x in 0..<w where px[row + x] < 110 { n += 1 }
+            for x in 0..<w where px[row + x] < inkBelow { n += 1 }
             if n >= minInk {
                 if start < 0 { start = y }
             } else if start >= 0 {
@@ -367,8 +379,11 @@ nonisolated enum PageTranslationRenderer {
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         return renderer.image { ctx in
             UIImage(cgImage: cg).draw(in: CGRect(origin: .zero, size: size))
+            // typical dialogue size on this page: much bigger text outside bubbles is sound effects
+            let sizes = groups.map(\.charSize).sorted()
+            let typical = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
             for g in groups where !g.translated.isEmpty {
-                draw(g, ctx: ctx.cgContext, page: size, pixels: pixels, cjkTarget: verticalCJK)
+                draw(g, ctx: ctx.cgContext, page: size, pixels: pixels, typicalSize: typical, cjkTarget: verticalCJK)
             }
         }
     }
@@ -536,13 +551,20 @@ nonisolated enum PageTranslationRenderer {
         while head < queue.count {
             let i = queue[head]; head += 1
             let x = i % bw, y = i / bw
-            // reached the search limit: open background, not a closed bubble
-            if x == 0 || y == 0 || x == bw - 1 || y == bh - 1 { return fallback }
+            // reached the search limit: open background, not a closed bubble. The page's own edge counts
+            // as a border (bubbles cut off by the page).
+            let atLeft = x == 0, atRight = x == bw - 1, atTop = y == 0, atBottom = y == bh - 1
+            if (atLeft && x0 > 0) || (atTop && y0 > 0) || (atRight && x1 < p.w) || (atBottom && y1 < p.h) {
+                return fallback
+            }
             if !inText[i] {
                 let k = ((y + y0) * p.w + x + x0) * 4
                 sr += Int(p.px[k]); sg += Int(p.px[k + 1]); sb += Int(p.px[k + 2]); sn += 1
             }
-            visit(i - 1); visit(i + 1); visit(i - bw); visit(i + bw)
+            if !atLeft { visit(i - 1) }
+            if !atRight { visit(i + 1) }
+            if !atTop { visit(i - bw) }
+            if !atBottom { visit(i + bw) }
         }
 
         var rawL = [Int](repeating: -1, count: bh), rawR = [Int](repeating: -1, count: bh)
@@ -591,16 +613,37 @@ nonisolated enum PageTranslationRenderer {
 
     // MARK: Drawing
 
-    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, pixels: PagePixels?, cjkTarget: Bool) {
-        let shape = textShape(for: g, pixels: pixels, page: page)
-        let pad = max(1.5, g.charSize * 0.18)
+    /// Sound effects drawn on the art (not in a bubble): big lettering, or a few kana only. Left as they are.
+    private static func isSoundEffect(_ g: TextGroup, typicalSize: CGFloat) -> Bool {
+        if typicalSize > 0, g.charSize > typicalSize * 1.6 { return true }
+        let letters = g.text.filter { !$0.isPunctuation && !$0.isSymbol && !$0.isWhitespace }
+        guard letters.count <= 4 else { return false }
+        // hiragana / katakana / prolonged sound mark only, no kanji
+        return letters.unicodeScalars.allSatisfy { (0x3040...0x30FF).contains($0.value) }
+    }
 
-        // 1. erase the original lines only, in the paper / background colour (no white box on tones)
+    private static func luminance(_ c: UIColor) -> CGFloat {
+        var r: CGFloat = 1, g: CGFloat = 1, b: CGFloat = 1
+        c.getRed(&r, green: &g, blue: &b, alpha: nil)
+        return r * 0.3 + g * 0.6 + b * 0.1
+    }
+
+    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, pixels: PagePixels?,
+                             typicalSize: CGFloat, cjkTarget: Bool) {
+        let shape = textShape(for: g, pixels: pixels, page: page)
+        if shape.bubble == nil && isSoundEffect(g, typicalSize: typicalSize) { return }
+        let pad = max(1.5, g.charSize * 0.18)
+        // outside a bubble, no bigger than the page's dialogue
+        let sizeCap = shape.bubble == nil && typicalSize > 0 ? typicalSize * 1.1 : .greatestFiniteMagnitude
+
+        // 1. erase the original lines only, in the local paper / background colour (no visible boxes on
+        //    tinted or semi-transparent bubbles)
         ctx.saveGState()
         if let b = shape.bubble { ctx.clip(to: b) }
         for r in g.lineRects {
             let patch = r.insetBy(dx: -pad, dy: -pad)
-            let color = shape.bubble != nil ? shape.paper : (pixels?.ringColor(around: patch) ?? shape.paper)
+            var color = pixels?.ringColor(around: patch) ?? shape.paper
+            if shape.bubble != nil, luminance(color) < luminance(shape.paper) - 0.16 { color = shape.paper }
             ctx.setFillColor(color.cgColor)
             ctx.addPath(UIBezierPath(roundedRect: patch, cornerRadius: min(patch.width, patch.height) * 0.3).cgPath)
             ctx.fillPath()
@@ -609,9 +652,9 @@ nonisolated enum PageTranslationRenderer {
 
         // 2. the translation
         if cjkTarget && g.isVertical {
-            drawColumns(g, shape: shape, ctx: ctx, page: page)
+            drawColumns(g, shape: shape, ctx: ctx, page: page, sizeCap: sizeCap)
         } else {
-            drawLines(g, shape: shape, ctx: ctx, page: page, cjkTarget: cjkTarget)
+            drawLines(g, shape: shape, ctx: ctx, page: page, cjkTarget: cjkTarget, sizeCap: sizeCap)
         }
     }
 
@@ -669,7 +712,8 @@ nonisolated enum PageTranslationRenderer {
 
     /// Horizontal lines, centred in the bubble, at the largest size (up to about the original
     /// character size) that fits inside it.
-    private static func drawLines(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, cjkTarget: Bool) {
+    private static func drawLines(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, cjkTarget: Bool,
+                                  sizeCap: CGFloat) {
         let toks = tokens(g.translated, cjk: cjkTarget)
         guard !toks.isEmpty else { return }
         let joiner = cjkTarget ? "" : " "
@@ -704,7 +748,7 @@ nonisolated enum PageTranslationRenderer {
         }
 
         let floor = max(8, page.width / 110)
-        let hi = max(floor, min(g.charSize * 1.05, page.width / 16))
+        let hi = max(floor, min(g.charSize * 1.05, page.width / 16, sizeCap))
         var best = attempt(hi, strict: true)
         if best == nil {
             if var ok = attempt(floor, strict: true) {
@@ -750,7 +794,7 @@ nonisolated enum PageTranslationRenderer {
 
     /// Chinese / Japanese translation written vertically like the original: upright characters,
     /// columns top-to-bottom, first column on the right, each column as tall as the bubble allows.
-    private static func drawColumns(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize) {
+    private static func drawColumns(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, sizeCap: CGFloat) {
         let chars = Array(g.translated).filter { !$0.isWhitespace && !$0.isNewline }
         guard !chars.isEmpty else { return }
         let area = shape.rect
@@ -797,7 +841,7 @@ nonisolated enum PageTranslationRenderer {
         }
 
         let floor = max(8, page.width / 110)
-        let hi = max(floor, min(g.charSize * 0.98, page.width / 16))
+        let hi = max(floor, min(g.charSize * 0.98, page.width / 16, sizeCap))
         var font = hi
         var best = attempt(hi, strict: true)
         if best == nil {
