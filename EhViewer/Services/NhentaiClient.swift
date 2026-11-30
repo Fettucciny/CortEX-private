@@ -80,9 +80,12 @@ nonisolated enum NhentaiClient {
                 tagIDs = tags?.map(\.id)
             }
 
-            // v2 search: thumbnail (文字列パス)
+            // v2 search: thumbnail (文字列パス). The favorites cache writes it back as "thumbnailPath",
+            // which wasn't read, so cached API list items lost their cover.
             if let thumbStr = try? c.decodeIfPresent(String.self, forKey: .thumbnail) {
                 thumbnailPath = thumbStr
+            } else if let cached = try? c.decodeIfPresent(String.self, forKey: .thumbnailPath) {
+                thumbnailPath = cached
             } else {
                 thumbnailPath = nil
             }
@@ -91,7 +94,7 @@ nonisolated enum NhentaiClient {
         private enum DecodingKeys: String, CodingKey {
             case id, media_id, title, images, num_pages, tags
             case english_title, japanese_title, tag_ids, tagIDs
-            case pages, cover, thumbnail
+            case pages, cover, thumbnail, thumbnailPath
         }
 
         private enum EncodingKeys: String, CodingKey {
@@ -440,7 +443,9 @@ nonisolated enum NhentaiClient {
         if let cover = gallery.images?.cover {
             return coverURL(mediaId: gallery.media_id, ext: cover.ext, path: cover.path)
         }
-        return nil
+        // No path at all: the standard thumbnail location (fetchCoverImage also tries cover.* variants)
+        guard !gallery.media_id.isEmpty else { return nil }
+        return URL(string: "https://t.nhentai.net/galleries/\(gallery.media_id)/thumb.webp")
     }
 
     static func coverURL(mediaId: String, ext: String, path: String? = nil) -> URL {

@@ -434,6 +434,7 @@ struct NhentaiCardView: View {
             for attempt in 1...2 {
                 let coverExt = gallery.images?.cover?.ext ?? "jpg"
                 let coverPath = gallery.thumbnailPath ?? gallery.images?.cover?.path
+                ?? (gallery.media_id.isEmpty ? nil : "galleries/\(gallery.media_id)/thumb.webp")
                 let galleryId = gallery.id
                 let mediaId = gallery.media_id
                 let capturedURL = url
@@ -496,6 +497,7 @@ struct NhentaiCoverView: View {
         Task {
             let coverExt = gallery.images?.cover?.ext ?? "jpg"
             let coverPath = gallery.thumbnailPath ?? gallery.images?.cover?.path
+                ?? (gallery.media_id.isEmpty ? nil : "galleries/\(gallery.media_id)/thumb.webp")
             let galleryId = gallery.id
             let mediaId = gallery.media_id
             let capturedURL = url
