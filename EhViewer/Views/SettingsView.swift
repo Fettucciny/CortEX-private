@@ -54,6 +54,11 @@ struct SettingsView: View {
     @State private var showDisableSafetyConfirm = false
     @State private var tipsReset = false
     @State private var showNhLogin = false
+    @State private var nhAPIKeyInput = ""
+    @State private var nhHasAPIKey = NhentaiCookieManager.hasAPIKey()
+    @State private var nhAPIKeyStatus: String?
+    @State private var nhAPIKeyChecking = false
+    @AppStorage(NhBlacklist.enabledKey) private var nhHideBlacklisted = true
     @State private var showNhCDNVerify = false
     @State private var nhLoggedIn = NhentaiCookieManager.isLoggedIn()
     // nhentai ID/PW フォーム自動入力用
@@ -918,8 +923,80 @@ struct SettingsView: View {
                 .foregroundColor(hasCf ? .secondary : .orange)
         }
 
+        nhAPIKeySection
+
         nhCredentialsSection
         }
+    }
+
+    // MARK: - nhentai API key
+
+    private var nhAPIKeySection: some View {
+        Section {
+            if nhHasAPIKey {
+                HStack {
+                    Image(systemName: "key.fill").foregroundStyle(.green)
+                    Text("API key saved")
+                    Spacer()
+                    if nhAPIKeyChecking { ProgressView() }
+                }
+                Button("Test API key") { Task { await testSavedAPIKey() } }
+                    .disabled(nhAPIKeyChecking)
+                Button("Remove API key", role: .destructive) {
+                    NhentaiCookieManager.saveAPIKey("")
+                    nhHasAPIKey = false
+                    nhAPIKeyStatus = nil
+                }
+            }
+            SecureField(nhHasAPIKey ? "Replace with a new API key" : "Paste your API key", text: $nhAPIKeyInput)
+                .textContentType(.password)
+                .autocapitalization(.none)
+                .disableAutocorrection(true)
+            Button("Save API key") { Task { await saveAPIKey() } }
+                .disabled(nhAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || nhAPIKeyChecking)
+            if let status = nhAPIKeyStatus {
+                Text(status).font(.caption).foregroundStyle(status.hasPrefix("Works") ? .green : .orange)
+            }
+            if let url = URL(string: "https://nhentai.net/user/settings#apikeys") {
+                Link("Create an API key on nhentai.net", destination: url)
+            }
+            Toggle("Hide my blacklisted tags", isOn: $nhHideBlacklisted)
+        } header: {
+            Text("nhentai API key")
+        } footer: {
+            Text("Used for favorites sync, the favorite button and nhentai's higher rate limits; the website login stays as a fallback. The key is stored in the iPhone Keychain and never shown in logs. The blacklist is the one set on your nhentai account.")
+                .font(.caption2)
+        }
+    }
+
+    private func saveAPIKey() async {
+        let key = nhAPIKeyInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return }
+        nhAPIKeyChecking = true
+        defer { nhAPIKeyChecking = false }
+        let status = await NhentaiWebBridge.shared.checkAPIKey(key)
+        switch status {
+        case 200:
+            NhentaiCookieManager.saveAPIKey(key)
+            nhHasAPIKey = true
+            nhAPIKeyInput = ""
+            nhAPIKeyStatus = "Works: key saved"
+            await NhBlacklist.refreshIfNeeded(force: true)
+        case 401, 403:
+            nhAPIKeyStatus = "nhentai rejected this key (HTTP \(status)). It was not saved."
+        case 0:
+            nhAPIKeyStatus = "Couldn't reach nhentai. Try again."
+        default:
+            nhAPIKeyStatus = "nhentai returned HTTP \(status). The key was not saved."
+        }
+    }
+
+    private func testSavedAPIKey() async {
+        guard let key = NhentaiCookieManager.loadAPIKey() else { return }
+        nhAPIKeyChecking = true
+        defer { nhAPIKeyChecking = false }
+        let status = await NhentaiWebBridge.shared.checkAPIKey(key)
+        nhAPIKeyStatus = status == 200 ? "Works" : (status == 0 ? "Couldn't reach nhentai" : "nhentai rejected the key (HTTP \(status))")
     }
 
     // MARK: - nhentai ID/PW 保存（自動入力 + クリップボードコピー）

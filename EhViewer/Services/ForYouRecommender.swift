@@ -186,6 +186,7 @@ nonisolated enum ForYouRecommender {
 
     /// - Parameter recentlyShown: ids shown in previous refreshes (avoided when possible)
     static func recommend(recentlyShown: Set<Int>) async throws -> Result {
+        await NhBlacklist.refreshIfNeeded()
         let profile = await buildProfile()
         let language = profile.preferredLanguage
         let pool = profile.topTags(25)
@@ -217,7 +218,7 @@ nonisolated enum ForYouRecommender {
         let exclude = profile.favoriteIDs
         var buckets: [[NhentaiClient.NhGallery]] = []
         for (i, entry) in queries.enumerated() {
-            if i > 0 { try await Task.sleep(nanoseconds: 400_000_000) }
+            try Task.checkCancellation()
             var page = Int.random(in: 1...entry.maxPage)
             var items = try await runSearch(entry.query, sort: entry.sort, page: page)
             if items.isEmpty && page > 1 {

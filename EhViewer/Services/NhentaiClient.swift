@@ -753,9 +753,26 @@ nonisolated enum NhentaiClient {
 
     /// お気に入り登録/解除トグル（WKWebViewでギャラリーページのfavoriteボタンをJSクリック）
     static func toggleFavorite(galleryId: Int) async throws -> Bool {
+        // Adding a favorite: API first (POST /api/v2/galleries/{id}/favorite), page click as fallback
+        if await setFavorite(galleryId: galleryId, favorited: true) { return true }
         let result = try await NhentaiWebBridge.shared.toggleFavoriteViaPage(galleryId: galleryId)
-        LogManager.shared.log("nhentai", "toggleFavorite id=\(galleryId) result=\(result)")
+        LogManager.shared.log("nhentai", "toggleFavorite id=\(galleryId) result=\(result) (page fallback)")
         return result
+    }
+
+    /// Add / remove a favorite through the API (API key or login). Returns true when the server
+    /// confirms the new state.
+    static func setFavorite(galleryId: Int, favorited: Bool) async -> Bool {
+        let url = "https://nhentai.net/api/v2/galleries/\(galleryId)/favorite"
+        do {
+            let data = try await NhentaiWebBridge.shared.sendAuthenticated(url: url, method: favorited ? "POST" : "DELETE")
+            let state = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["favorited"] as? Bool
+            LogManager.shared.log("nhFav", "API \(favorited ? "favorite" : "unfavorite") id=\(galleryId): favorited=\(state.map(String.init) ?? "?")")
+            return state.map { $0 == favorited } ?? true
+        } catch {
+            LogManager.shared.log("nhFav", "API \(favorited ? "favorite" : "unfavorite") id=\(galleryId) failed: \(error.localizedDescription)")
+            return false
+        }
     }
 
     /// One page of GET /api/v2/favorites (needs `Authorization: User <token>`, see
@@ -782,8 +799,8 @@ nonisolated enum NhentaiClient {
             all.append(contentsOf: galleries.filter { seenIds.insert($0.id).inserted })
             if !hasNext || galleries.isEmpty { break }
             page += 1
-            let delay: UInt64 = page > 12 ? 4_500_000_000 : 800_000_000
-            try await Task.sleep(nanoseconds: delay)
+            // pacing: NhentaiWebBridge's rate limiter (15/min for this endpoint)
+            try Task.checkCancellation()
         }
         LogManager.shared.log("nhFav", "API favorites total: \(all.count) items (\(page) pages)")
         return all

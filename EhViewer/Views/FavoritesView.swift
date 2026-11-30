@@ -375,7 +375,7 @@ struct FavoritesView: View {
             } else if nhFavorites.isEmpty {
                 VStack {
                     Spacer()
-                    if NhentaiCookieManager.isLoggedIn() {
+                    if NhentaiCookieManager.canUseAccount() {
                         ContentUnavailableView {
                             Label("No nhentai favorites", systemImage: "heart")
                         } description: {
@@ -546,9 +546,8 @@ struct FavoritesView: View {
                     // API list item already has title + thumbnail; full detail loads on open
                     galleries.append(item)
                 } else if let g = try? await NhentaiClient.fetchGallery(id: id) {
+                    // pacing: NhentaiWebBridge's rate limiter
                     galleries.append(g)
-                    // API呼び出し後は1秒待機（レートリミット対策）
-                    try? await Task.sleep(nanoseconds: 1_000_000_000)
                 }
                 if (i + 1) % 10 == 0 || i == ids.count - 1 {
                     nhFavorites = galleries

@@ -134,6 +134,8 @@ class NhentaiListViewModel: ObservableObject {
     }
 
     func refresh() async {
+        // keep the user's blacklist current (no-op without API key / login, or if fetched recently)
+        Task { await NhBlacklist.refreshIfNeeded() }
         // E-H 側 GalleryListViewModel.refresh (v02a-f14) と同方式:
         // .refreshable のタスクはプルダウン戻り中の再描画 (tabBarHidden トグル等) で
         // キャンセルされ得るため、独立 Task で包んで生存させる。

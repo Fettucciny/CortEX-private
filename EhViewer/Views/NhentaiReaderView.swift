@@ -1008,17 +1008,21 @@ struct NhentaiReaderView: View {
                 // お気に入りボタン
                 // ファボ追加: ローカル即時 + 裏サーバー試行 → 失敗時 Safari
                 // ファボ削除: CF 鉄壁 → ローカル即時削除 + Safari 誘導
-                if NhentaiCookieManager.isLoggedIn() {
+                if NhentaiCookieManager.canUseAccount() {
                     Button {
                         let gid = gallery.id
                         if isFavorited {
                             isFavorited = false
                             NhentaiFavoritesCache.shared.removeFromCache(id: gid)
-                            #if canImport(UIKit)
-                            if let url = URL(string: "https://nhentai.net/g/\(gid)/") {
-                                UIApplication.shared.open(url)
+                            // Remove on the server through the API; Safari only if that fails
+                            Task {
+                                if await NhentaiClient.setFavorite(galleryId: gid, favorited: false) { return }
+                                #if canImport(UIKit)
+                                if let url = URL(string: "https://nhentai.net/g/\(gid)/") {
+                                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                                }
+                                #endif
                             }
-                            #endif
                         } else {
                             isFavorited = true
                             NhentaiFavoritesCache.shared.addToCache(gallery)

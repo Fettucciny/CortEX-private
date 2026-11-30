@@ -200,68 +200,110 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
 
     // MARK: - API
 
-    /// GETリクエスト（JSON API用、429リトライ付き）
+    /// GET for public JSON API endpoints (search, galleries, tags...).
+    ///
+    /// Sends the API key (`Key <key>`) or the site's login (`User <token>`) when available, which puts
+    /// requests on nhentai's authenticated rate-limit tier (about 2x). The old `Bearer` header is
+    /// rejected by the API as malformed. A 401 falls back to anonymous for a while.
     func fetch(url: String, cookieOnly: Bool = false) async throws -> Data {
         if !isReady { await initialize() }
         // 初期化失敗/タイムアウト時はエラーを返す (永久ハングさせない)
-        guard isReady, let wv = webView else { throw URLError(.cannotConnectToHost) }
+        guard isReady, webView != nil else { throw URLError(.cannotConnectToHost) }
 
-        // 最大3回リトライ（429時はバックオフ）
-        for attempt in 0..<3 {
-            let js: String
-            if cookieOnly {
-                js = """
-                const response = await fetch(targetUrl, {credentials: 'include'});
-                const text = await response.text();
-                return JSON.stringify({status: response.status, body: text});
-                """
-            } else {
-                js = """
-                const headers = {};
-                const cookies = document.cookie.split('; ');
-                for (const c of cookies) {
-                    const [name, ...val] = c.split('=');
-                    if (name === 'access_token') {
-                        headers['Authorization'] = 'Bearer ' + val.join('=');
-                        break;
-                    }
-                }
-                const response = await fetch(targetUrl, {credentials: 'include', headers: headers});
-                const text = await response.text();
-                return JSON.stringify({status: response.status, body: text});
-                """
-            }
-
-            let result = try await wv.callAsyncJavaScript(
-                js,
-                arguments: ["targetUrl": url],
-                contentWorld: .page
-            )
-
-            guard let jsonStr = result as? String,
-                  let jsonData = jsonStr.data(using: .utf8),
-                  let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
-                  let status = json["status"] as? Int,
-                  let body = json["body"] as? String else {
-                LogManager.shared.log("nhBridge", "unexpected response: \(String(describing: result))")
-                throw URLError(.badServerResponse)
-            }
-
-            LogManager.shared.log("nhBridge", "GET \(url.suffix(80)): status=\(status) size=\(body.count)")
-
-            if status == 200, let data = body.data(using: .utf8) {
+        var header: String? = cookieOnly ? nil : await publicAuthHeader()
+        var attempt = 0
+        while attempt < 3 {
+            await throttle(url, authed: header != nil)
+            let outcome = try await rawRequest(url: url, method: "GET", authorization: header)
+            LogManager.shared.log("nhBridge", "GET \(url.suffix(80)): status=\(outcome.status) size=\(outcome.body.count)\(header == nil ? "" : " [auth]")")
+            if outcome.status == 200, let data = outcome.body.data(using: .utf8) {
                 return data
-            } else if status == 429 && attempt < 2 {
-                let wait = UInt64((attempt + 1) * 3) * 1_000_000_000
-                LogManager.shared.log("nhBridge", "429 rate limited, waiting \((attempt + 1) * 3)s...")
-                try? await Task.sleep(nanoseconds: wait)
-                continue
-            } else {
-                LogManager.shared.log("nhBridge", "non-200: \(body.prefix(200))")
-                throw URLError(.init(rawValue: status))
             }
+            if outcome.status == 401, header != nil {
+                // stale login on a public endpoint: go anonymous for 10 minutes
+                LogManager.shared.log("nhBridge", "public GET rejected the auth header, continuing anonymously")
+                publicAuthOffUntil = Date().addingTimeInterval(600)
+                header = nil
+                continue
+            }
+            if outcome.status == 429 && attempt < 2 {
+                let wait = (attempt + 1) * 5
+                LogManager.shared.log("nhBridge", "429 rate limited, waiting \(wait)s...")
+                try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+                attempt += 1
+                continue
+            }
+            LogManager.shared.log("nhBridge", "non-200: \(outcome.body.prefix(200))")
+            throw URLError(.init(rawValue: outcome.status))
         }
         throw URLError(.badServerResponse)
+    }
+
+    /// Don't send auth on public endpoints until this time (set after a 401)
+    private var publicAuthOffUntil = Date.distantPast
+
+    /// Auth header for public endpoints: API key, else the site's login cookie (never the stale Keychain copy)
+    private func publicAuthHeader() async -> String? {
+        if Date() < publicAuthOffUntil { return nil }
+        if let key = NhentaiCookieManager.loadAPIKey() { return "Key \(key)" }
+        if let token = await cookieAccessToken() { return "User \(token)" }
+        return nil
+    }
+
+    /// access_token from the WebView cookie store (site-set host-only cookie first)
+    private func cookieAccessToken() async -> String? {
+        guard let wv = webView else { return nil }
+        let cookies = await wv.configuration.websiteDataStore.httpCookieStore.allCookies()
+            .filter { $0.name == "access_token" && $0.domain.contains("nhentai") && !$0.value.isEmpty }
+            .sorted { a, b in
+                let ah = !a.domain.hasPrefix("."), bh = !b.domain.hasPrefix(".")
+                if ah != bh { return ah }
+                return (a.expiresDate ?? .distantPast) > (b.expiresDate ?? .distantPast)
+            }
+        guard let v = cookies.first?.value else { return nil }
+        return v.removingPercentEncoding ?? v
+    }
+
+    // MARK: - Rate limits (nhentai API docs, per minute: anonymous / authenticated)
+
+    private var recentRequests: [String: [Date]] = [:]
+
+    private static func rateRule(for url: String) -> (bucket: String, anon: Int, authed: Int)? {
+        guard let path = URL(string: url)?.path, path.hasPrefix("/api/v2/") else { return nil }
+        func matches(_ pattern: String) -> Bool { path.range(of: pattern, options: .regularExpression) != nil }
+        if path.hasPrefix("/api/v2/search") { return ("search", 10, 20) }
+        if path.hasPrefix("/api/v2/galleries/tagged") { return ("tagged", 15, 30) }
+        if path.hasPrefix("/api/v2/galleries/popular") { return ("popular", 8, 8) }
+        if path.hasPrefix("/api/v2/galleries/random") { return ("random", 20, 30) }
+        if matches(#"^/api/v2/galleries/\d+/related"#) { return ("related", 12, 30) }
+        if matches(#"^/api/v2/galleries/\d+/favorite"#) { return ("favorite", 15, 15) }
+        if matches(#"^/api/v2/galleries/\d+/?$"#) { return ("gallery", 20, 45) }
+        if matches(#"^/api/v2/galleries/?$"#) { return ("list", 15, 30) }
+        if path.hasPrefix("/api/v2/tags/ids") { return ("tagids", 15, 15) }
+        if path.hasPrefix("/api/v2/favorites") { return ("favorites", 15, 15) }
+        if path.hasPrefix("/api/v2/blacklist") { return ("blacklist", 45, 45) }
+        if path.hasPrefix("/api/v2/user") { return ("user", 45, 45) }
+        return nil
+    }
+
+    /// Wait until another request fits in the endpoint's per-minute limit (one request of headroom),
+    /// so the app runs at the API's maximum speed without hitting 429.
+    private func throttle(_ url: String, authed: Bool) async {
+        guard let rule = Self.rateRule(for: url) else { return }
+        let limit = max(1, (authed ? rule.authed : rule.anon) - 1)
+        while !Task.isCancelled {
+            let now = Date()
+            var times = (recentRequests[rule.bucket] ?? []).filter { now.timeIntervalSince($0) < 60 }
+            if times.count < limit {
+                times.append(now)
+                recentRequests[rule.bucket] = times
+                return
+            }
+            recentRequests[rule.bucket] = times
+            let wait = max(0.2, 60 - now.timeIntervalSince(times[0]) + 0.1)
+            LogManager.shared.log("nhBridge", "rate limit \(rule.bucket) \(limit)/min: waiting \(Int(wait.rounded()))s")
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+        }
     }
 
     // MARK: - Authenticated GET (favorites etc.)
@@ -439,7 +481,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         for (i, token) in (await accessTokenCandidates()).enumerated() {
             LogManager.shared.log("nhBridge", "[\(label)] token #\(i): len=\(token.count) \(Self.jwtExpiryDescription(token))")
         }
-        LogManager.shared.log("nhBridge", "[\(label)] keychain loggedIn=\(NhentaiCookieManager.isLoggedIn()) hasToken=\(NhentaiCookieManager.hasToken())")
+        LogManager.shared.log("nhBridge", "[\(label)] keychain loggedIn=\(NhentaiCookieManager.isLoggedIn()) hasToken=\(NhentaiCookieManager.hasToken()) apiKey=\(NhentaiCookieManager.loadAPIKey().map { "set (len=\($0.count))" } ?? "not set")")
         let backup = NhentaiCookieManager.loadAuthCookieRecords().map { "\($0.key)(len=\($0.value["value"]?.count ?? 0) domain=\($0.value["domain"] ?? "?"))" }.sorted()
         LogManager.shared.log("nhBridge", "[\(label)] login cookie backup: \(backup.isEmpty ? "none" : backup.joined(separator: ", ")); old backup names: \(NhentaiCookieManager.legacyCookieNames().joined(separator: ","))")
     }
@@ -460,12 +502,17 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
 
     /// One GET with an explicit Authorization header (nil = cookies only). Returns (status, body).
     private func rawGet(url: String, authorization: String?) async throws -> (status: Int, body: String) {
+        try await rawRequest(url: url, method: "GET", authorization: authorization)
+    }
+
+    /// One request from the nhentai.net page context. Returns (status, body).
+    private func rawRequest(url: String, method: String, authorization: String?) async throws -> (status: Int, body: String) {
         guard let wv = webView else { throw URLError(.cannotConnectToHost) }
         let js = """
         try {
             const headers = {'Accept': 'application/json'};
             if (auth) headers['Authorization'] = auth;
-            const response = await fetch(targetUrl, {credentials: 'include', headers: headers});
+            const response = await fetch(targetUrl, {method: method, credentials: 'include', headers: headers});
             const text = await response.text();
             return JSON.stringify({status: response.status, body: text});
         } catch (e) {
@@ -474,7 +521,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         """
         let result = try await wv.callAsyncJavaScript(
             js,
-            arguments: ["targetUrl": url, "auth": authorization ?? ""],
+            arguments: ["targetUrl": url, "auth": authorization ?? "", "method": method],
             contentWorld: .page
         )
         guard let jsonStr = result as? String,
@@ -506,6 +553,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         func attempt(_ header: String, label: String) async throws -> Data? {
             guard !tried.contains(header) else { return nil }
             tried.insert(header)
+            await throttle(url, authed: true)
             var outcome = try await rawGet(url: url, authorization: header)
             var retries = 0
             while outcome.status == 429 && retries < 3 {
@@ -536,6 +584,12 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             return nil
         }
 
+        // 0) API key (doesn't expire or rotate)
+        if let key = NhentaiCookieManager.loadAPIKey() {
+            if let data = try await attempt("Key \(key)", label: "API key") { return data }
+            LogManager.shared.log("nhBridge", "API key was rejected (status \(last.status)), trying the login cookies")
+        }
+
         // 1) current cookie(s), as the site does
         if let data = try await tryAll("initial") { return data }
 
@@ -553,12 +607,6 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
             }
         }
 
-        // 4) legacy Bearer with the best candidate
-        if let token = await accessTokenCandidates().first,
-           let data = try await attempt("Bearer \(token)", label: "Bearer") {
-            return data
-        }
-
         // Diagnostics: is the token rejected everywhere, or only by /favorites? (status only, no profile data)
         if let token = await accessTokenCandidates().first,
            let probe = try? await rawGet(url: "https://nhentai.net/api/v2/user", authorization: "User \(token)") {
@@ -566,6 +614,46 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         }
         LogManager.shared.log("nhBridge", "auth GET failed: status=\(last.status) body=\(last.detail)")
         throw last
+    }
+
+    /// POST / DELETE needing the account (favorite add / remove). API key first, then the login
+    /// cookie (refreshed once through the site on 401). Returns the response body.
+    func sendAuthenticated(url: String, method: String) async throws -> Data {
+        if !isReady { await initialize() }
+        guard isReady else { throw URLError(.cannotConnectToHost) }
+        await ensureAuthCookies()
+        var headers: [(String, String)] = []
+        if let key = NhentaiCookieManager.loadAPIKey() { headers.append(("Key \(key)", "API key")) }
+        if let token = await cookieAccessToken() { headers.append(("User \(token)", "login")) }
+        var last = AuthFetchError(status: 401, detail: "no API key or login")
+        func run(_ header: String, _ label: String) async throws -> Data? {
+            await throttle(url, authed: true)
+            let o = try await rawRequest(url: url, method: method, authorization: header)
+            LogManager.shared.log("nhBridge", "\(method) \(url.suffix(60)) [\(label)]: status=\(o.status)")
+            if (200..<300).contains(o.status) { return o.body.data(using: .utf8) ?? Data() }
+            last = AuthFetchError(status: o.status, detail: String(o.body.prefix(200)))
+            LogManager.shared.log("nhBridge", "  response: \(o.body.prefix(160))")
+            if o.status == 429 { throw last }
+            return nil
+        }
+        for (h, label) in headers {
+            if let d = try await run(h, label) { return d }
+        }
+        if last.status == 401, await siteRefresh(), let token = await cookieAccessToken() {
+            if let d = try await run("User \(token)", "login after refresh") { return d }
+        }
+        throw last
+    }
+
+    /// Check an API key with GET /api/v2/user. Returns the HTTP status (200 = works), 0 on network error.
+    func checkAPIKey(_ key: String) async -> Int {
+        if !isReady { await initialize() }
+        guard isReady else { return 0 }
+        let url = "https://nhentai.net/api/v2/user"
+        await throttle(url, authed: true)
+        let status = (try? await rawRequest(url: url, method: "GET", authorization: "Key \(key)"))?.status ?? 0
+        LogManager.shared.log("nhBridge", "API key check: status=\(status)")
+        return status
     }
 
     /// POSTリクエスト（お気に入りトグル等）
@@ -587,7 +675,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         let js = """
         const headers = {'X-Requested-With': 'XMLHttpRequest'};
         if (csrf) headers['X-CSRFToken'] = csrf;
-        if (authToken) headers['Authorization'] = 'Bearer ' + authToken;
+        if (authToken) headers['Authorization'] = 'User ' + authToken;
         const response = await fetch(targetUrl, {
             method: 'POST',
             headers: headers,
@@ -814,16 +902,7 @@ final class NhentaiWebBridge: NSObject, WKNavigationDelegate {
         guard isReady, let wv = webView else { throw URLError(.cannotConnectToHost) }
 
         let js = """
-        const headers = {};
-        const cookies = document.cookie.split('; ');
-        for (const c of cookies) {
-            const [name, ...val] = c.split('=');
-            if (name === 'access_token') {
-                headers['Authorization'] = 'Bearer ' + val.join('=');
-                break;
-            }
-        }
-        const response = await fetch(targetUrl, {credentials: 'include', headers: headers});
+        const response = await fetch(targetUrl, {credentials: 'include'});
         const text = await response.text();
         return JSON.stringify({status: response.status, body: text});
         """
