@@ -9,6 +9,7 @@ name: Build unsigned IPA
 # - Push to main: the IPA, icon and a SideStore/AltStore source.json are force-pushed to the
 #   public repo Fettucciny/CortEX-builds (deploy key secret BUILDS_DEPLOY_KEY), so SideStore
 #   offers the update on the phone. Each build gets version 1.0.<run number>.
+#   (source.json is written by .github/scripts/make_sidestore_source.py)
 
 on:
   workflow_dispatch:
@@ -102,7 +103,7 @@ jobs:
           mkdir -p pub
           cp "$IPA_NAME" "pub/CortEX-$VERSION.ipa"
           cp EhViewer/Assets.xcassets/AppIcon.appiconset/icon_256.png pub/icon.png
-          python3 scripts/make_sidestore_source.py "$APP" "pub/CortEX-$VERSION.ipa" "$BASE" pub "$NOTES"
+          python3 .github/scripts/make_sidestore_source.py "$APP" "pub/CortEX-$VERSION.ipa" "$BASE" pub "$NOTES"
           cat > pub/README.md <<EOF
           # CortEX builds
 
