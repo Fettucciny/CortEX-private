@@ -526,7 +526,8 @@ nonisolated enum PageOCR {
                         ? $0.rect.minX < $1.rect.minX
                         : $0.rect.midY < $1.rect.midY
                 }
-            let text = ordered.map(\.text).joined(separator: noSpaces ? "" : " ")
+            var text = ordered.map(\.text).joined(separator: noSpaces ? "" : " ")
+            if vertical && (source.hasPrefix("ja") || source.hasPrefix("zh")) { text = cleanVertical(text) }
             let rect = members.dropFirst().reduce(members[0].rect) { $0.union($1.rect) }
             let charSize = members.map(\.charSize).sorted()[members.count / 2]
             let conf = members.map(\.confidence).reduce(0, +) / Float(members.count)
@@ -534,6 +535,51 @@ nonisolated enum PageOCR {
                                     isVertical: vertical, charSize: charSize, confidence: conf))
         }
         return groups.filter { shouldTranslate($0, source: source) }
+    }
+
+    /// Vertical Japanese / Chinese read column by column: Latin letters and digits there are misread
+    /// marks (dots, bars, stray strokes), ASCII punctuation becomes its full-width form, and runs of
+    /// dots read from a vertical "…" become "…" again.
+    static func cleanVertical(_ text: String) -> String {
+        let dotLike: Set<Character> = [".", "·", ":", "：", "・", "‥", "…", "⋯", "︙", "｡", "。"]
+        func isKana(_ c: Character) -> Bool {
+            c.unicodeScalars.first.map { (0x3040...0x30FF).contains($0.value) } ?? false
+        }
+        var kept: [Character] = []
+        for ch in text {
+            if ch.isASCII && (ch.isLetter || ch.isNumber) { continue }
+            switch ch {
+            case "!": kept.append("！")
+            case "?": kept.append("？")
+            case ",": kept.append("、")
+            case "-", "|", "_":
+                // a vertical "ー" after kana, otherwise a stray stroke
+                if kept.last.map(isKana) == true { kept.append("ー") }
+            case "/", "\\", "'", "\"", "`", "^", "*": continue
+            default: kept.append(ch)
+            }
+        }
+        // collapse dot runs (a lone "・" or "。" stays as it is)
+        var out = ""
+        var i = 0
+        while i < kept.count {
+            guard dotLike.contains(kept[i]) else { out.append(kept[i]); i += 1; continue }
+            var j = i
+            var units = 0
+            while j < kept.count, dotLike.contains(kept[j]) {
+                units += kept[j] == "…" || kept[j] == "⋯" || kept[j] == "︙" ? 2 : 1
+                j += 1
+            }
+            if j - i == 1, kept[i] == "・" || kept[i] == "。" || kept[i] == "…" {
+                out.append(kept[i])
+            } else if j - i == 1, kept[i] == "." || kept[i] == "｡" {
+                out.append("。")
+            } else {
+                out += units >= 3 ? "……" : "…"
+            }
+            i = j
+        }
+        return out
     }
 
     /// Drop OCR noise, page numbers, URLs / watermarks.
@@ -827,6 +873,8 @@ nonisolated enum PageTranslationRenderer {
     /// Sound effects drawn on the art (not in a bubble): big lettering, or a few kana only. Left as they are.
     private static func isSoundEffect(_ g: TextGroup, typicalSize: CGFloat) -> Bool {
         if typicalSize > 0, g.charSize > typicalSize * 1.6 { return true }
+        // trailing-off dots: a voice ("ヘルタぁ…", "あっ…") in a bubble too faint to detect
+        if g.text.contains(where: { $0 == "…" || $0 == "⋯" || $0 == "‥" }) { return false }
         let letters = g.text.filter { !$0.isPunctuation && !$0.isSymbol && !$0.isWhitespace }
         guard letters.count <= 4 else { return false }
         // hiragana / katakana / prolonged sound mark only, no kanji
@@ -879,7 +927,10 @@ nonisolated enum PageTranslationRenderer {
     private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, original: CGImage, pixels: PagePixels?,
                              typicalSize: CGFloat, cjkTarget: Bool) {
         var shape = textShape(for: g, pixels: pixels, page: page)
-        if shape.bubble == nil && isSoundEffect(g, typicalSize: typicalSize) { return }
+        if shape.bubble == nil && isSoundEffect(g, typicalSize: typicalSize) {
+            LogManager.shared.log("Translation", "left as sound effect: \(g.text)")
+            return
+        }
         // write in the original lettering's colour (pink, orange…) when it stands out from the backing
         if let ink = inkColor(of: g, in: original), abs(luminance(ink) - luminance(shape.backing)) >= 0.3 {
             shape.ink = ink
@@ -1053,15 +1104,19 @@ nonisolated enum PageTranslationRenderer {
 
         func placeColumns(_ f: CGFloat, right: CGFloat, maxCols: Int, strict: Bool) -> [PlacedColumn]? {
             let colW = f * 1.12, step = f * 1.06
+            // a column slot squeezed by a notch in the outline stays empty rather than holding a
+            // character or two (which reads as random characters next to the full columns)
+            let minPer = max(2, Int(area.height / step * 0.4))
             var cols: [PlacedColumn] = []
-            var i = 0
+            var i = 0, slot = 0
             while i < chars.count {
-                guard cols.count < maxCols else { return nil }
-                let x1 = right - CGFloat(cols.count) * colW, x0 = x1 - colW
+                guard slot < maxCols else { return nil }
+                let x1 = right - CGFloat(slot) * colW, x0 = x1 - colW
+                slot += 1
                 let loose: (CGFloat, CGFloat)? = strict ? nil : (area.minY, area.maxY)
                 guard let span = shape.vspan(x0, x1) ?? loose else { return nil }
                 let per = Int((span.1 - span.0) / step)
-                if strict && per < 1 { return nil }
+                if strict && per < minPer && chars.count - i > per { continue }
                 let take = min(max(1, per), chars.count - i)
                 var top = span.0
                 if cols.isEmpty && take == chars.count {
@@ -1271,7 +1326,7 @@ final class PageTranslationEngine: ObservableObject {
                 done[page] = width
                 return true
             }
-            LogManager.shared.log("Translation", "page \(page) read: " + String(groups.map(\.text).joined(separator: " | ").prefix(600)))
+            LogManager.shared.log("Translation", "page \(page) read: " + String(groups.map(\.text).joined(separator: " | ").prefix(1500)))
             var viaServer = false
             if ServerTranslator.handles(source: sourceLang, target: targetLang), Date() >= serverRetryAfter {
                 if let settings = ServerTranslator.current() {
@@ -1298,6 +1353,7 @@ final class PageTranslationEngine: ObservableObject {
                         statusMessage = nil
                         LogManager.shared.log("Translation", String(format: "page %d: server %.1f s, %d bubbles",
                                                                     page, Date().timeIntervalSince(t0), groups.count))
+                        LogManager.shared.log("Translation", "page \(page) → " + String(out.joined(separator: " | ").prefix(1500)))
                     } catch {
                         guard !Task.isCancelled else { return true }   // reader closed: not a server problem
                         LogManager.shared.log("Translation", "page \(page): server failed: \(error.localizedDescription)")
