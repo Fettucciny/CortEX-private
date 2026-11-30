@@ -89,6 +89,14 @@ struct GalleryReaderView: View {
         isSliding = false
     }
 
+    /// "language:xxx" tag (ignoring translated / rewrite), for the "auto" translation source
+    private var galleryLanguageTag: String? {
+        gallery.tags
+            .map { $0.lowercased() }
+            .filter { $0.hasPrefix("language:") && !$0.contains("translated") && !$0.contains("rewrite") }
+            .first
+    }
+
     /// First half of the reader body (split so the type checker can handle the modifier chain)
     private var readerBody: some View {
         ZStack {
@@ -109,7 +117,7 @@ struct GalleryReaderView: View {
                 targetLang: translationLang,
                 sourceLang: translationSourceLang,
                 isActive: translationMode,
-                galleryLanguage: gallery.language
+                galleryLanguage: galleryLanguageTag
             )
 
             if showControls && zoomImage == nil {
