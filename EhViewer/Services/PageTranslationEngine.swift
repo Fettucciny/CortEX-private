@@ -147,10 +147,18 @@ nonisolated enum PageOCR {
             .filter { !$0.isNull && $0.width >= 8 }
     }
 
-    /// A column cut into character cells (page rects, top to bottom), from the gaps between glyphs.
-    private static func cells(of col: CGRect, in cg: CGImage) -> [CGRect] {
+    /// One character of a vertical column, as a page rect
+    nonisolated struct Cell {
+        let rect: CGRect
+        /// a vertical-text bar (ー) or vertical dots (…): turned a quarter so it reads like horizontal text
+        let rotate: Bool
+    }
+
+    /// A column cut into character cells, top to bottom, from the gaps between glyphs, plus the
+    /// character size measured from the ink (Vision's boxes run larger than the glyphs).
+    private static func cells(of col: CGRect, in cg: CGImage) -> (cells: [Cell], size: CGFloat) {
         let r = col.integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        guard r.width >= 6, r.height >= 6, let crop = cg.cropping(to: r) else { return [] }
+        guard r.width >= 6, r.height >= 6, let crop = cg.cropping(to: r) else { return ([], 0) }
         let w = Int(r.width), h = Int(r.height)
         var px = [UInt8](repeating: 255, count: w * h)
         let ok = px.withUnsafeMutableBytes { raw -> Bool in
@@ -160,7 +168,7 @@ nonisolated enum PageOCR {
             ctx.draw(crop, in: CGRect(x: 0, y: 0, width: w, height: h))
             return true
         }
-        guard ok else { return [] }
+        guard ok else { return ([], 0) }
         // Ink = clearly darker than the column's paper. Relative, so coloured (pink, orange) text counts too.
         var hist = [Int](repeating: 0, count: 256)
         for v in px { hist[Int(v)] += 1 }
@@ -171,46 +179,82 @@ nonisolated enum PageOCR {
             return 255
         }
         let paper = percentile(0.85), darkest = percentile(0.02)
-        guard paper - darkest >= 40 else { return [] }
+        guard paper - darkest >= 40 else { return ([], 0) }
         let inkBelow = UInt8(darkest + (paper - darkest) / 2)
-        // ink pixels per row (row 0 = top)
-        let minInk = max(1, w / 40)
-        var segs: [(Int, Int)] = []
+
+        var rowInk = [Int](repeating: 0, count: h), colInk = [Int](repeating: 0, count: w)
+        for y in 0..<h {
+            let row = y * w
+            for x in 0..<w where px[row + x] < inkBelow { rowInk[y] += 1; colInk[x] += 1 }
+        }
+        // character size = how wide the ink is across the column
+        let minCol = max(1, h / 100)
+        guard let xl = colInk.firstIndex(where: { $0 >= minCol }),
+              let xr = colInk.lastIndex(where: { $0 >= minCol }) else { return ([], 0) }
+        let size = max(4, CGFloat(xr - xl + 1))
+
+        // runs of inked rows
+        let minInk = max(1, (xr - xl + 1) / 30)
+        var runs: [(Int, Int)] = []
         var start = -1
         for y in 0..<h {
-            var n = 0
-            let row = y * w
-            for x in 0..<w where px[row + x] < inkBelow { n += 1 }
-            if n >= minInk {
+            if rowInk[y] >= minInk {
                 if start < 0 { start = y }
             } else if start >= 0 {
-                segs.append((start, y)); start = -1
+                runs.append((start, y)); start = -1
             }
         }
-        if start >= 0 { segs.append((start, h)) }
-        guard !segs.isEmpty else { return [] }
+        if start >= 0 { runs.append((start, h)) }
+        guard !runs.isEmpty else { return ([], size) }
 
-        let size = max(4, r.width / 1.16)  // character size (the box was padded by 8% a side)
-        // pieces of one character (二, 小, dakuten…) join up; touching characters are split evenly
-        var merged: [(Int, Int)] = []
-        for seg in segs {
-            if let last = merged.last, CGFloat(seg.1 - last.0) <= size * 1.15 {
-                merged[merged.count - 1].1 = seg.1
+        // pieces of one character (二, う, 三, …): a small piece joins its neighbour while the two
+        // together are no taller than one character
+        var groups: [(start: Int, end: Int, pieces: [Int])] = []
+        for run in runs {
+            let height = run.1 - run.0
+            if let last = groups.last,
+               CGFloat(run.1 - last.start) <= size,
+               CGFloat(last.end - last.start) < size * 0.6 || CGFloat(height) < size * 0.6 {
+                groups[groups.count - 1].end = run.1
+                groups[groups.count - 1].pieces.append(height)
             } else {
-                merged.append(seg)
+                groups.append((run.0, run.1, [height]))
             }
         }
-        var out: [CGRect] = []
-        for m in merged {
-            let len = CGFloat(m.1 - m.0)
-            let k = len > size * 1.5 ? max(2, Int((len / size).rounded())) : 1
-            for j in 0..<k {
-                let y0 = CGFloat(m.0) + len * CGFloat(j) / CGFloat(k)
-                let y1 = CGFloat(m.0) + len * CGFloat(j + 1) / CGFloat(k)
-                out.append(CGRect(x: r.minX, y: r.minY + y0, width: r.width, height: y1 - y0))
+
+        var out: [Cell] = []
+        for g in groups {
+            let len = CGFloat(g.end - g.start)
+            if len > size * 1.3 {
+                // touching characters: split evenly
+                let k = max(2, Int((len / size).rounded()))
+                for j in 0..<k {
+                    let y0 = CGFloat(g.start) + len * CGFloat(j) / CGFloat(k)
+                    let y1 = CGFloat(g.start) + len * CGFloat(j + 1) / CGFloat(k)
+                    out.append(Cell(rect: CGRect(x: r.minX, y: r.minY + y0, width: r.width, height: y1 - y0), rotate: false))
+                }
+                continue
             }
+            // how wide the ink of this character is
+            var minX = w, maxX = -1
+            for y in g.start..<g.end {
+                let row = y * w
+                for x in 0..<w where px[row + x] < inkBelow {
+                    if x < minX { minX = x }
+                    if x > maxX { maxX = x }
+                }
+            }
+            let inkW = CGFloat(max(0, maxX - minX + 1))
+            var rotate = false
+            if inkW < size * 0.4 {
+                let bar = g.pieces.count == 1 && len >= size * 0.45
+                let dots = g.pieces.count >= 2 && g.pieces.allSatisfy { CGFloat($0) <= size * 0.25 }
+                rotate = bar || dots
+            }
+            out.append(Cell(rect: CGRect(x: r.minX, y: r.minY + CGFloat(g.start), width: r.width, height: len),
+                            rotate: rotate))
         }
-        return out
+        return (out, size)
     }
 
     /// Reads vertical columns with their characters upright: each column's cells are laid side by side
@@ -227,13 +271,14 @@ nonisolated enum PageOCR {
     }
 
     private static func readColumnBatch(_ cols: [CGRect], cgImage cg: CGImage, languages: [String]) -> [OCRLine] {
-        let S: CGFloat = 48           // character height on the canvas
-        let rowH = S * 2              // one line per column, a blank line between
-        let cellLists = cols.map { cells(of: $0, in: cg) }
-        let scales = cols.map { S / max(4, $0.width / 1.16) }
+        let S: CGFloat = 48           // character size on the canvas
+        let rowH = S * 2.2            // one line per column, a blank line between
+        let cut = cols.map { cells(of: $0, in: cg) }
+        let scales = cut.map { $0.size > 0 ? S / $0.size : 1 }
+        func drawnWidth(_ c: Cell, _ k: CGFloat) -> CGFloat { (c.rotate ? c.rect.height : c.rect.width) * k }
         var maxW: CGFloat = S * 4
-        for (n, list) in cellLists.enumerated() {
-            maxW = max(maxW, list.reduce(0) { $0 + $1.width * scales[n] })
+        for (n, col) in cut.enumerated() {
+            maxW = max(maxW, col.cells.reduce(0) { $0 + drawnWidth($1, scales[n]) })
         }
         let cw = Int(maxW + S), ch = Int(rowH * CGFloat(cols.count) + S)
         guard let ctx = CGContext(data: nil, width: cw, height: ch, bitsPerComponent: 8, bytesPerRow: 0,
@@ -242,22 +287,28 @@ nonisolated enum PageOCR {
         ctx.setFillColor(gray: 1, alpha: 1)
         ctx.fill(CGRect(x: 0, y: 0, width: cw, height: ch))
         ctx.interpolationQuality = .high
-        for (row, list) in cellLists.enumerated() {
+        for (row, col) in cut.enumerated() {
+            let k = scales[row]
             var x = S / 2
-            let center = S / 2 + CGFloat(row) * rowH + rowH / 2   // top-left coordinates
-            for c in list {
-                guard let img = cg.cropping(to: c.integral) else { continue }
-                let w = c.width * scales[row], h = c.height * scales[row]
-                let top = center - h / 2
-                ctx.draw(img, in: CGRect(x: x, y: CGFloat(ch) - top - h, width: w, height: h))
-                x += w
+            let centerY = CGFloat(ch) - (S / 2 + CGFloat(row) * rowH + rowH / 2)   // CG (bottom-left) coordinates
+            for c in col.cells {
+                guard let img = cg.cropping(to: c.rect.integral) else { continue }
+                let w = c.rect.width * k, h = c.rect.height * k
+                let advance = drawnWidth(c, k)
+                ctx.saveGState()
+                ctx.translateBy(x: x + advance / 2, y: centerY)
+                if c.rotate { ctx.rotate(by: -.pi / 2) }
+                ctx.draw(img, in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h))
+                ctx.restoreGState()
+                x += advance
             }
         }
         guard let canvas = ctx.makeImage() else { return [] }
 
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        request.recognitionLanguages = languages
+        // the source language only: a Latin fallback turns stray marks into "1", "l", "TIA"…
+        request.recognitionLanguages = Array(languages.prefix(1))
         request.usesLanguageCorrection = true
         request.minimumTextHeight = Float(S * 0.4 / CGFloat(ch))
         let handler = VNImageRequestHandler(cgImage: canvas, options: [:])
@@ -390,16 +441,20 @@ nonisolated enum PageOCR {
         let page = CGSize(width: cg.width, height: cg.height)
         var bubbles: [CGRect] = []
         var columns: [CGRect] = []
+        var noBubble = 0, noColumns = 0
         for g in groups where g.isVertical {
             let shape = PageTranslationRenderer.textShape(for: g, pixels: pixels, page: page)
-            guard let bubble = shape.bubble,
-                  !bubbles.contains(where: { overlapRatio($0, bubble) > 0.8 }) else { continue }
+            guard let bubble = shape.bubble else { noBubble += 1; continue }
+            guard !bubbles.contains(where: { overlapRatio($0, bubble) > 0.8 }) else { continue }
             let cols = inkColumns(in: shape, cg: cg, charSize: g.charSize)
-            guard !cols.isEmpty else { continue }
+            guard !cols.isEmpty else { noColumns += 1; continue }
             bubbles.append(bubble)
             columns += cols
         }
-        guard !columns.isEmpty else { return lines }
+        guard !columns.isEmpty else {
+            LogManager.shared.log("Translation", "columns re-found: none (\(noBubble) vertical groups not in a closed bubble, \(noColumns) without ink columns)")
+            return lines
+        }
         let read = readColumns(columns, cgImage: cg, languages: languages).filter { $0.confidence >= 0.2 }
 
         func inside(_ l: OCRLine, _ b: CGRect) -> Bool { b.contains(CGPoint(x: l.rect.midX, y: l.rect.midY)) }
@@ -410,11 +465,11 @@ nonisolated enum PageOCR {
             let old = out.filter { inside($0, b) }
             let freshCount = fresh.reduce(0) { $0 + $1.text.count }
             let oldCount = old.reduce(0) { $0 + $1.text.count }
-            guard freshCount > 0, freshCount >= oldCount else { continue }
+            guard freshCount > 0, Double(freshCount) >= Double(oldCount) * 0.8 else { continue }
             out = out.filter { !inside($0, b) } + fresh
             replaced += 1
         }
-        LogManager.shared.log("Translation", "columns re-found in \(bubbles.count) bubbles: \(columns.count) columns, \(read.count) read, \(replaced) bubbles replaced")
+        LogManager.shared.log("Translation", "columns re-found in \(bubbles.count) bubbles: \(columns.count) columns, \(read.count) read, \(replaced) bubbles replaced; \(noBubble) vertical groups not in a closed bubble, \(noColumns) without ink columns")
         return out
     }
 
@@ -533,7 +588,7 @@ nonisolated enum PageTranslationRenderer {
         let px: [UInt8]
 
         init?(_ cg: CGImage) {
-            let s = max(1, CGFloat(max(cg.width, cg.height)) / 900)
+            let s = max(1, CGFloat(max(cg.width, cg.height)) / 1200)
             let w = max(1, Int((CGFloat(cg.width) / s).rounded(.up)))
             let h = max(1, Int((CGFloat(cg.height) / s).rounded(.up)))
             var buf = [UInt8](repeating: 255, count: w * h * 4)
@@ -677,7 +732,18 @@ nonisolated enum PageTranslationRenderer {
             guard rx0 < rx1, ry0 < ry1 else { continue }
             for y in ry0..<ry1 { for x in rx0..<rx1 { inText[y * bw + x] = true } }
         }
-        func isOpen(_ i: Int) -> Bool { inText[i] || p.lum(i % bw + x0, i / bw + y0) >= threshold }
+        var bright = [Bool](repeating: false, count: bw * bh)
+        for y in 0..<bh {
+            for x in 0..<bw { bright[y * bw + x] = p.lum(x + x0, y + y0) >= threshold }
+        }
+        // paper needs paper on all four sides, which closes small breaks in thin bubble outlines
+        func isOpen(_ i: Int) -> Bool {
+            if inText[i] { return true }
+            guard bright[i] else { return false }
+            let x = i % bw, y = i / bw
+            return (x == 0 || bright[i - 1]) && (x == bw - 1 || bright[i + 1])
+                && (y == 0 || bright[i - bw]) && (y == bh - 1 || bright[i + bw])
+        }
 
         var seen = [Bool](repeating: false, count: bw * bh)
         var queue: [Int] = []
@@ -1201,6 +1267,7 @@ final class PageTranslationEngine: ObservableObject {
                 done[page] = width
                 return true
             }
+            LogManager.shared.log("Translation", "page \(page) read: " + String(groups.map(\.text).joined(separator: " | ").prefix(600)))
             var viaServer = false
             if ServerTranslator.handles(source: sourceLang, target: targetLang), Date() >= serverRetryAfter {
                 if let settings = ServerTranslator.current() {
