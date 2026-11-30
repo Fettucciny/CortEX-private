@@ -203,13 +203,15 @@ nonisolated enum PageOCR {
 
 nonisolated enum PageTranslationRenderer {
     #if canImport(UIKit)
-    /// Erase only the original lines and write the translation in the same orientation and at about
-    /// the original character size, with a white backing behind each written line only.
+    /// Finds the speech bubble around each text block and writes the translation inside it, wrapped to
+    /// the bubble's own shape at about the original character size. Only the original lines are erased,
+    /// in the bubble's / background's own colour, and a backing sits exactly behind the written text.
     /// `verticalCJK`: the target is Chinese / Japanese, so vertical source blocks are written as
     /// real vertical text (upright characters, columns top-to-bottom, right-to-left).
     static func render(original: UIImage, groups: [TextGroup], verticalCJK: Bool = false) -> UIImage? {
         guard let cg = original.cgImage else { return nil }
         let size = CGSize(width: cg.width, height: cg.height)
+        let pixels = PagePixels(cg)   // the untouched page, for bubble detection
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -217,119 +219,376 @@ nonisolated enum PageTranslationRenderer {
         return renderer.image { ctx in
             UIImage(cgImage: cg).draw(in: CGRect(origin: .zero, size: size))
             for g in groups where !g.translated.isEmpty {
-                draw(g, ctx: ctx.cgContext, page: size, verticalCJK: verticalCJK)
+                draw(g, ctx: ctx.cgContext, page: size, pixels: pixels, cjkTarget: verticalCJK)
             }
         }
     }
 
-    private struct Layout {
-        let storage: NSTextStorage
-        let manager: NSLayoutManager
-        let container: NSTextContainer
-        let lineRects: [CGRect]
-        let height: CGFloat
-    }
+    // MARK: Page pixels
 
-    private static func layout(_ text: String, font: CGFloat, width: CGFloat) -> Layout {
-        let para = NSMutableParagraphStyle()
-        para.alignment = .center
-        para.lineBreakMode = .byWordWrapping
-        para.hyphenationFactor = 0.5
-        para.lineHeightMultiple = 0.9
-        let storage = NSTextStorage(string: text, attributes: [
-            .font: UIFont.systemFont(ofSize: font, weight: .semibold),
-            .foregroundColor: UIColor.black,
-            .paragraphStyle: para,
-        ])
-        let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: max(1, width), height: .greatestFiniteMagnitude))
-        container.lineFragmentPadding = 0
-        manager.addTextContainer(container)
-        storage.addLayoutManager(manager)
-        manager.ensureLayout(for: container)
-        var rects: [CGRect] = []
-        manager.enumerateLineFragments(forGlyphRange: manager.glyphRange(for: container)) { _, used, _, _, _ in
-            rects.append(used)
+    /// Downscaled RGBA copy of the page (bubble detection, background colours).
+    nonisolated struct PagePixels {
+        let w: Int, h: Int
+        /// page pixels per buffer pixel
+        let scale: CGFloat
+        let px: [UInt8]
+
+        init?(_ cg: CGImage) {
+            let s = max(1, CGFloat(max(cg.width, cg.height)) / 900)
+            let w = max(1, Int((CGFloat(cg.width) / s).rounded(.up)))
+            let h = max(1, Int((CGFloat(cg.height) / s).rounded(.up)))
+            var buf = [UInt8](repeating: 255, count: w * h * 4)
+            let ok = buf.withUnsafeMutableBytes { raw -> Bool in
+                guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8,
+                                          bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+                ctx.interpolationQuality = .medium
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+                return true
+            }
+            guard ok else { return nil }
+            self.w = w; self.h = h; self.scale = s; self.px = buf
         }
-        let height = manager.usedRect(for: container).height
-        return Layout(storage: storage, manager: manager, container: container, lineRects: rects, height: height)
+
+        @inline(__always) func lum(_ x: Int, _ y: Int) -> Int {
+            let i = (y * w + x) * 4
+            return (Int(px[i]) * 3 + Int(px[i + 1]) * 6 + Int(px[i + 2])) / 10
+        }
+
+        /// Median colour of a thin ring just outside `r` (page coordinates)
+        func ringColor(around r: CGRect) -> UIColor? {
+            let x0 = max(0, Int(r.minX / scale) - 1), x1 = min(w - 1, Int(r.maxX / scale) + 1)
+            let y0 = max(0, Int(r.minY / scale) - 1), y1 = min(h - 1, Int(r.maxY / scale) + 1)
+            guard x0 < x1, y0 < y1 else { return nil }
+            var rs: [Int] = [], gs: [Int] = [], bs: [Int] = []
+            func add(_ x: Int, _ y: Int) {
+                let i = (y * w + x) * 4
+                rs.append(Int(px[i])); gs.append(Int(px[i + 1])); bs.append(Int(px[i + 2]))
+            }
+            for x in x0...x1 { add(x, y0); add(x, y1) }
+            for y in (y0 + 1)..<y1 { add(x0, y); add(x1, y) }
+            rs.sort(); gs.sort(); bs.sort()
+            let m = rs.count / 2
+            return UIColor(red: CGFloat(rs[m]) / 255, green: CGFloat(gs[m]) / 255, blue: CGFloat(bs[m]) / 255, alpha: 1)
+        }
     }
 
-    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, verticalCJK: Bool) {
+    // MARK: Text area
+
+    /// Where a translation may be written: the inside of its speech bubble (following the bubble's
+    /// outline, with a margin), or a plain rectangle around the original text when it isn't in a bubble.
+    nonisolated struct TextShape {
+        /// usable area, page coordinates
+        var rect: CGRect
+        /// the bubble's inside, nil when the text isn't in a closed bubble
+        var bubble: CGRect?
+        /// colour used to erase the original text
+        var paper: UIColor
+        /// colour behind the written text, and the text colour
+        var backing: UIColor
+        var ink: UIColor
+        // per buffer row / column extents of the bubble's inside (empty = plain rectangle)
+        var s: CGFloat = 1
+        var ox = 0, oy = 0
+        var rowL: [Int] = [], rowR: [Int] = [], colT: [Int] = [], colB: [Int] = []
+
+        /// Horizontal room for a line between y0 and y1
+        func hspan(_ y0: CGFloat, _ y1: CGFloat) -> (CGFloat, CGFloat)? {
+            guard y0 >= rect.minY - 0.5, y1 <= rect.maxY + 0.5 else { return nil }
+            guard !rowL.isEmpty else { return (rect.minX, rect.maxX) }
+            guard let sp = Self.span(rowL, rowR, from: y0 / s - CGFloat(oy), to: y1 / s - CGFloat(oy)) else { return nil }
+            return (CGFloat(sp.0 + ox) * s, CGFloat(sp.1 + ox + 1) * s)
+        }
+
+        /// Vertical room for a column between x0 and x1
+        func vspan(_ x0: CGFloat, _ x1: CGFloat) -> (CGFloat, CGFloat)? {
+            guard x0 >= rect.minX - 0.5, x1 <= rect.maxX + 0.5 else { return nil }
+            guard !colT.isEmpty else { return (rect.minY, rect.maxY) }
+            guard let sp = Self.span(colT, colB, from: x0 / s - CGFloat(ox), to: x1 / s - CGFloat(ox)) else { return nil }
+            return (CGFloat(sp.0 + oy) * s, CGFloat(sp.1 + oy + 1) * s)
+        }
+
+        private static func span(_ lo: [Int], _ hi: [Int], from a: CGFloat, to b: CGFloat) -> (Int, Int)? {
+            let i0 = max(0, Int(a.rounded(.down)))
+            let i1 = min(lo.count - 1, max(i0, Int(b.rounded(.up)) - 1))
+            guard i0 < lo.count, i0 <= i1 else { return nil }
+            var l = Int.min, h = Int.max
+            for i in i0...i1 {
+                guard lo[i] >= 0 else { return nil }
+                l = max(l, lo[i]); h = min(h, hi[i])
+            }
+            return l <= h ? (l, h) : nil
+        }
+    }
+
+    /// Plain area: the original block (widened for narrow vertical blocks), white backing on light
+    /// backgrounds, black on dark ones.
+    private static func plainShape(for g: TextGroup, pixels: PagePixels?, page: CGSize) -> TextShape {
+        var r = g.rect.insetBy(dx: -g.charSize * 0.3, dy: -g.charSize * 0.2)
+        if g.isVertical {
+            let w = max(r.width, min(r.height * 0.7, page.width * 0.3))
+            r = CGRect(x: r.midX - w / 2, y: r.minY, width: w, height: r.height)
+        }
+        let clipped = r.intersection(CGRect(origin: .zero, size: page))
+        if !clipped.isNull, clipped.width > 1, clipped.height > 1 { r = clipped }
+        let bg = pixels?.ringColor(around: g.rect.insetBy(dx: -g.charSize * 0.3, dy: -g.charSize * 0.3)) ?? .white
+        var cr: CGFloat = 1, cg: CGFloat = 1, cb: CGFloat = 1
+        bg.getRed(&cr, green: &cg, blue: &cb, alpha: nil)
+        let dark = cr * 0.3 + cg * 0.6 + cb * 0.1 < 0.43
+        return TextShape(rect: r, bubble: nil, paper: bg,
+                         backing: dark ? .black : .white, ink: dark ? .white : .black)
+    }
+
+    /// Flood-fills the light paper around the text. A fill that stays enclosed is a speech bubble.
+    private static func textShape(for g: TextGroup, pixels: PagePixels?, page: CGSize) -> TextShape {
+        let fallback = plainShape(for: g, pixels: pixels, page: page)
+        guard let p = pixels else { return fallback }
+        let s = p.scale
+        let gx0 = max(0, Int(g.rect.minX / s)), gy0 = max(0, Int(g.rect.minY / s))
+        let gx1 = min(p.w, Int((g.rect.maxX / s).rounded(.up))), gy1 = min(p.h, Int((g.rect.maxY / s).rounded(.up)))
+        guard gx1 - gx0 >= 2, gy1 - gy0 >= 2 else { return fallback }
+        let grow = Int(CGFloat(max(gx1 - gx0, gy1 - gy0)) * 1.3) + 6
+        let x0 = max(0, gx0 - grow), y0 = max(0, gy0 - grow)
+        let x1 = min(p.w, gx1 + grow), y1 = min(p.h, gy1 + grow)
+        let bw = x1 - x0, bh = y1 - y0
+
+        // paper level = the bright pixels between the characters
+        var lums: [Int] = []
+        lums.reserveCapacity((gx1 - gx0) * (gy1 - gy0))
+        for y in gy0..<gy1 { for x in gx0..<gx1 { lums.append(p.lum(x, y)) } }
+        lums.sort()
+        let paperLum = lums[lums.count * 9 / 10]
+        guard paperLum >= 150 else { return fallback }
+        let threshold = max(120, paperLum - 55)
+
+        // the original lines count as paper (their dark glyphs would block the fill)
+        var inText = [Bool](repeating: false, count: bw * bh)
+        for r in g.lineRects {
+            let rx0 = max(0, Int(r.minX / s) - x0 - 1), rx1 = min(bw, Int((r.maxX / s).rounded(.up)) - x0 + 1)
+            let ry0 = max(0, Int(r.minY / s) - y0 - 1), ry1 = min(bh, Int((r.maxY / s).rounded(.up)) - y0 + 1)
+            guard rx0 < rx1, ry0 < ry1 else { continue }
+            for y in ry0..<ry1 { for x in rx0..<rx1 { inText[y * bw + x] = true } }
+        }
+        func isOpen(_ i: Int) -> Bool { inText[i] || p.lum(i % bw + x0, i / bw + y0) >= threshold }
+
+        var seen = [Bool](repeating: false, count: bw * bh)
+        var queue: [Int] = []
+        for y in (gy0 - y0)..<(gy1 - y0) {
+            for x in (gx0 - x0)..<(gx1 - x0) {
+                let i = y * bw + x
+                if isOpen(i) { seen[i] = true; queue.append(i) }
+            }
+        }
+        var head = 0
+        var sr = 0, sg = 0, sb = 0, sn = 0
+        func visit(_ n: Int) {
+            if !seen[n] && isOpen(n) { seen[n] = true; queue.append(n) }
+        }
+        while head < queue.count {
+            let i = queue[head]; head += 1
+            let x = i % bw, y = i / bw
+            // reached the search limit: open background, not a closed bubble
+            if x == 0 || y == 0 || x == bw - 1 || y == bh - 1 { return fallback }
+            if !inText[i] {
+                let k = ((y + y0) * p.w + x + x0) * 4
+                sr += Int(p.px[k]); sg += Int(p.px[k + 1]); sb += Int(p.px[k + 2]); sn += 1
+            }
+            visit(i - 1); visit(i + 1); visit(i - bw); visit(i + bw)
+        }
+
+        var rawL = [Int](repeating: -1, count: bh), rawR = [Int](repeating: -1, count: bh)
+        var rawT = [Int](repeating: -1, count: bw), rawB = [Int](repeating: -1, count: bw)
+        for i in queue {
+            let x = i % bw, y = i / bw
+            if rawL[y] < 0 || x < rawL[y] { rawL[y] = x }
+            if x > rawR[y] { rawR[y] = x }
+            if rawT[x] < 0 || y < rawT[x] { rawT[x] = y }
+            if y > rawB[x] { rawB[x] = y }
+        }
+        guard let top = rawL.firstIndex(where: { $0 >= 0 }), let bottom = rawL.lastIndex(where: { $0 >= 0 }),
+              let left = rawT.firstIndex(where: { $0 >= 0 }), let right = rawT.lastIndex(where: { $0 >= 0 }) else { return fallback }
+        let bubble = CGRect(x: CGFloat(left + x0) * s, y: CGFloat(top + y0) * s,
+                            width: CGFloat(right - left + 1) * s, height: CGFloat(bottom - top + 1) * s)
+
+        // keep the text off the outline: shrink the inside by a margin, following its curve
+        let m = max(1, Int((CGFloat(min(right - left, bottom - top)) * 0.07).rounded()))
+        func erode(_ lo: [Int], _ hi: [Int]) -> ([Int], [Int]) {
+            var l = [Int](repeating: -1, count: lo.count), h = l
+            for i in lo.indices where i - m >= 0 && i + m < lo.count {
+                var a = Int.min, b = Int.max, ok = true
+                for j in (i - m)...(i + m) {
+                    if lo[j] < 0 { ok = false; break }
+                    a = max(a, lo[j]); b = min(b, hi[j])
+                }
+                if ok, a + m <= b - m { l[i] = a + m; h[i] = b - m }
+            }
+            return (l, h)
+        }
+        let (rowL, rowR) = erode(rawL, rawR)
+        let (colT, colB) = erode(rawT, rawB)
+        let rows = rowL.indices.filter { rowL[$0] >= 0 }
+        let cols = colT.indices.filter { colT[$0] >= 0 }
+        guard let r0 = rows.first, let r1 = rows.last, let c0 = cols.first, let c1 = cols.last else { return fallback }
+        let usable = CGRect(x: CGFloat(c0 + x0) * s, y: CGFloat(r0 + y0) * s,
+                            width: CGFloat(c1 - c0 + 1) * s, height: CGFloat(r1 - r0 + 1) * s)
+        guard usable.width >= g.charSize, usable.height >= g.charSize else { return fallback }
+
+        let paper = sn > 0
+            ? UIColor(red: CGFloat(sr / sn) / 255, green: CGFloat(sg / sn) / 255, blue: CGFloat(sb / sn) / 255, alpha: 1)
+            : UIColor.white
+        return TextShape(rect: usable, bubble: bubble, paper: paper, backing: paper, ink: .black,
+                         s: s, ox: x0, oy: y0, rowL: rowL, rowR: rowR, colT: colT, colB: colB)
+    }
+
+    // MARK: Drawing
+
+    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, pixels: PagePixels?, cjkTarget: Bool) {
+        let shape = textShape(for: g, pixels: pixels, page: page)
         let pad = max(1.5, g.charSize * 0.18)
 
-        // 1. erase the original lines only (rounded patches), not one big rectangle
-        ctx.setFillColor(UIColor.white.cgColor)
+        // 1. erase the original lines only, in the paper / background colour (no white box on tones)
+        ctx.saveGState()
+        if let b = shape.bubble { ctx.clip(to: b) }
         for r in g.lineRects {
             let patch = r.insetBy(dx: -pad, dy: -pad)
+            let color = shape.bubble != nil ? shape.paper : (pixels?.ringColor(around: patch) ?? shape.paper)
+            ctx.setFillColor(color.cgColor)
             ctx.addPath(UIBezierPath(roundedRect: patch, cornerRadius: min(patch.width, patch.height) * 0.3).cgPath)
+            ctx.fillPath()
         }
-        ctx.fillPath()
-
-        if verticalCJK && g.isVertical {
-            drawVerticalColumns(g, area: g.rect.insetBy(dx: -pad, dy: -pad), ctx: ctx, page: page)
-            return
-        }
-
-        // 2. layout area = the original text block. Letters stay upright in every case: vertical
-        //    Japanese / Chinese keep their characters upright too, so tall blocks get English wrapped
-        //    narrowly top-to-bottom (as scanlations do) instead of rotated text.
-        var area = g.rect.insetBy(dx: -pad, dy: -pad)
-        let minFont = max(9, page.width / 90)
-        let start = max(minFont, min(g.charSize * 0.9, page.width / 18))
-
-        /// Widest single word at a font size (a line can't be narrower than this without splitting it)
-        func longestWord(_ f: CGFloat) -> CGFloat {
-            let font = UIFont.systemFont(ofSize: f, weight: .semibold)
-            return g.translated.split(whereSeparator: { $0 == " " || $0 == "\n" })
-                .map { (String($0) as NSString).size(withAttributes: [.font: font]).width }
-                .max() ?? 0
-        }
-        func fits(_ f: CGFloat) -> Bool {
-            longestWord(f) <= area.width && layout(g.translated, font: f, width: area.width).height <= area.height
-        }
-
-        // 3. font: about the original character size, shrunk to fit, never below a readable floor
-        var font = start
-        if !fits(font) {
-            var lo = minFont, hi = start
-            while hi - lo > 0.5 {
-                let mid = (lo + hi) / 2
-                if fits(mid) { lo = mid } else { hi = mid }
-            }
-            font = lo
-        }
-        // a word still wider than the block at the floor: widen the block around its centre
-        let need = longestWord(font) * 1.04
-        if need > area.width {
-            let w = min(need, page.width * 0.5)
-            area = CGRect(x: area.midX - w / 2, y: area.minY, width: w, height: area.height)
-            area.origin.x = min(max(0, area.origin.x), page.width - area.width)
-        }
-        let lay = layout(g.translated, font: font, width: area.width)
-        // still too much text at the floor: let it run past the block downward, capped
-        let stack = min(lay.height, max(area.height, area.width * 2.2))
-        let overflow = lay.height > area.height
-
-        // 4. text space -> page (upright; centred vertically unless it overflows)
-        ctx.saveGState()
-        var y = overflow ? area.minY : area.minY + (area.height - stack) / 2
-        y = min(max(0, y), page.height - stack)
-        ctx.translateBy(x: area.minX, y: y)
-
-        // 5. white backing behind each written line, then the text
-        let back = font * 0.15
-        ctx.setFillColor(UIColor.white.withAlphaComponent(0.96).cgColor)
-        for r in lay.lineRects where r.width > 0 {
-            let b = r.insetBy(dx: -back, dy: -back * 0.4)
-            ctx.addPath(UIBezierPath(roundedRect: b, cornerRadius: b.height * 0.25).cgPath)
-        }
-        ctx.fillPath()
-        UIGraphicsPushContext(ctx)
-        lay.manager.drawGlyphs(forGlyphRange: lay.manager.glyphRange(for: lay.container), at: .zero)
-        UIGraphicsPopContext()
         ctx.restoreGState()
+
+        // 2. the translation
+        if cjkTarget && g.isVertical {
+            drawColumns(g, shape: shape, ctx: ctx, page: page)
+        } else {
+            drawLines(g, shape: shape, ctx: ctx, page: page, cjkTarget: cjkTarget)
+        }
     }
+
+    /// Wrapping units: words, or single characters for Chinese / Japanese (Latin words and closing
+    /// punctuation stay attached).
+    private static func tokens(_ text: String, cjk: Bool) -> [String] {
+        guard cjk else { return text.split(whereSeparator: { $0 == " " || $0.isNewline }).map(String.init) }
+        let noLineStart: Set<Character> = ["，", "、", "。", "！", "？", "：", "；", "」", "』", "）", "】", "》",
+                                           "…", "⋯", "ー", "～", ",", ".", "!", "?", ")", ":", ";"]
+        var out: [String] = []
+        for ch in text where !ch.isWhitespace && !ch.isNewline {
+            let latin = ch.isASCII && (ch.isLetter || ch.isNumber)
+            if let last = out.last,
+               noLineStart.contains(ch) || (latin && last.last.map { $0.isASCII && ($0.isLetter || $0.isNumber) } == true) {
+                out[out.count - 1] = last + String(ch)
+            } else {
+                out.append(String(ch))
+            }
+        }
+        return out
+    }
+
+    nonisolated struct PlacedLine { let text: String; let x: CGFloat; let y: CGFloat; let width: CGFloat }
+
+    /// Greedy wrap starting at `top`, each line as wide as the bubble allows at its height.
+    /// strict: every line inside the shape, no word split, at most `maxLines`.
+    private static func place(_ toks: [String], widths: [CGFloat], space: CGFloat, joiner: String,
+                              lineHeight lh: CGFloat, top: CGFloat, maxLines: Int,
+                              shape: TextShape, strict: Bool) -> [PlacedLine]? {
+        var lines: [PlacedLine] = []
+        var y = top, i = 0
+        while i < toks.count {
+            guard lines.count < maxLines else { return nil }
+            let loose: (CGFloat, CGFloat)? = strict ? nil : (shape.rect.minX, shape.rect.maxX)
+            guard let span = shape.hspan(y, y + lh) ?? loose else { return nil }
+            let room = span.1 - span.0
+            let first = i
+            var used: CGFloat = 0
+            while i < toks.count {
+                let add = i == first ? widths[i] : used + space + widths[i]
+                guard add <= room else { break }
+                used = add; i += 1
+            }
+            if i == first {
+                // a single word wider than this line
+                if strict { return nil }
+                used = widths[i]; i += 1
+            }
+            let text = toks[first..<i].joined(separator: joiner)
+            lines.append(PlacedLine(text: text, x: (span.0 + span.1) / 2 - used / 2, y: y, width: used))
+            y += lh
+        }
+        return lines
+    }
+
+    /// Horizontal lines, centred in the bubble, at the largest size (up to about the original
+    /// character size) that fits inside it.
+    private static func drawLines(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, cjkTarget: Bool) {
+        let toks = tokens(g.translated, cjk: cjkTarget)
+        guard !toks.isEmpty else { return }
+        let joiner = cjkTarget ? "" : " "
+        let area = shape.rect
+
+        func attempt(_ size: CGFloat, strict: Bool) -> (lines: [PlacedLine], font: UIFont, lh: CGFloat)? {
+            let font = UIFont.systemFont(ofSize: size, weight: .semibold)
+            let attrs: [NSAttributedString.Key: Any] = [.font: font]
+            let widths = toks.map { ($0 as NSString).size(withAttributes: attrs).width }
+            let space = joiner.isEmpty ? 0 : (joiner as NSString).size(withAttributes: attrs).width
+            let lh = (font.lineHeight * 0.95).rounded(.up)
+            func run(_ top: CGFloat, _ maxLines: Int, _ strict: Bool) -> [PlacedLine]? {
+                place(toks, widths: widths, space: space, joiner: joiner, lineHeight: lh, top: top,
+                      maxLines: maxLines, shape: shape, strict: strict)
+            }
+            if strict {
+                let maxLines = max(1, Int(area.height / lh))
+                for n in 1...maxLines {
+                    guard let lines = run(area.midY - CGFloat(n) * lh / 2, n, true) else { continue }
+                    if lines.count < n, let tighter = run(area.midY - CGFloat(lines.count) * lh / 2, lines.count, true) {
+                        return (tighter, font, lh)
+                    }
+                    return (lines, font, lh)
+                }
+                return nil
+            }
+            // doesn't fit even at the smallest size: centred on the bubble, running past it if it must
+            let count = run(area.minY, .max, false)?.count ?? 1
+            var top = area.midY - CGFloat(count) * lh / 2
+            top = max(0, min(top, page.height - CGFloat(count) * lh))
+            return run(top, .max, false).map { ($0, font, lh) }
+        }
+
+        let floor = max(8, page.width / 110)
+        let hi = max(floor, min(g.charSize * 1.05, page.width / 16))
+        var best = attempt(hi, strict: true)
+        if best == nil {
+            if var ok = attempt(floor, strict: true) {
+                var lo = floor, top = hi
+                for _ in 0..<7 {
+                    let mid = (lo + top) / 2
+                    if let r = attempt(mid, strict: true) { ok = r; lo = mid } else { top = mid }
+                }
+                best = ok
+            } else {
+                best = attempt(floor, strict: false)
+            }
+        }
+        guard let best else { return }
+        let lines = best.lines, font = best.font
+
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: shape.ink]
+        let textHeight = font.ascender - font.descender
+        var drawn: [(String, CGPoint, CGFloat)] = []
+        for l in lines {
+            let w = (l.text as NSString).size(withAttributes: attrs).width
+            var x = l.x + l.width / 2 - w / 2
+            x = max(0, min(x, page.width - w))
+            drawn.append((l.text, CGPoint(x: x, y: l.y), w))
+        }
+        // backing exactly the size of the written text (inside a bubble it's the bubble's own colour)
+        ctx.setFillColor(shape.backing.cgColor)
+        for (_, p, w) in drawn { ctx.fill(CGRect(x: p.x, y: p.y, width: w, height: textHeight)) }
+        UIGraphicsPushContext(ctx)
+        for (text, p, _) in drawn { (text as NSString).draw(at: p, withAttributes: attrs) }
+        UIGraphicsPopContext()
+    }
+
     /// Vertical presentation forms for punctuation in vertical CJK text
     private static let verticalForms: [Character: Character] = [
         "，": "︐", "、": "︑", "。": "︒", "：": "︓", "；": "︔", "！": "︕", "？": "︖",
@@ -338,55 +597,92 @@ nonisolated enum PageTranslationRenderer {
         "…": "︙", "⋯": "︙", "—": "︱", "–": "︲", "ー": "丨", "~": "≀", "～": "≀",
     ]
 
+    nonisolated struct PlacedColumn { let x: CGFloat; let top: CGFloat; let chars: ArraySlice<Character> }
+
     /// Chinese / Japanese translation written vertically like the original: upright characters,
-    /// columns top-to-bottom, first column on the right, at about the original character size.
-    private static func drawVerticalColumns(_ g: TextGroup, area: CGRect, ctx: CGContext, page: CGSize) {
+    /// columns top-to-bottom, first column on the right, each column as tall as the bubble allows.
+    private static func drawColumns(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize) {
         let chars = Array(g.translated).filter { !$0.isWhitespace && !$0.isNewline }
         guard !chars.isEmpty else { return }
-        let minFont = max(9, page.width / 90)
-        var font = max(minFont, min(g.charSize * 0.95, page.width / 18))
+        let area = shape.rect
 
-        func columns(_ f: CGFloat) -> (perColumn: Int, count: Int) {
-            let per = max(1, Int(area.height / (f * 1.08)))
-            return (per, Int((Double(chars.count) / Double(per)).rounded(.up)))
+        func placeColumns(_ f: CGFloat, right: CGFloat, maxCols: Int, strict: Bool) -> [PlacedColumn]? {
+            let colW = f * 1.12, step = f * 1.06
+            var cols: [PlacedColumn] = []
+            var i = 0
+            while i < chars.count {
+                guard cols.count < maxCols else { return nil }
+                let x1 = right - CGFloat(cols.count) * colW, x0 = x1 - colW
+                let loose: (CGFloat, CGFloat)? = strict ? nil : (area.minY, area.maxY)
+                guard let span = shape.vspan(x0, x1) ?? loose else { return nil }
+                let per = Int((span.1 - span.0) / step)
+                if strict && per < 1 { return nil }
+                let take = min(max(1, per), chars.count - i)
+                var top = span.0
+                if cols.isEmpty && take == chars.count {
+                    top = (span.0 + span.1) / 2 - CGFloat(take) * step / 2   // one short column: centred
+                }
+                cols.append(PlacedColumn(x: x0, top: top, chars: chars[i..<(i + take)]))
+                i += take
+            }
+            return cols
         }
-        // shrink until the columns fit the block's width
-        while font > minFont, CGFloat(columns(font).count) * font * 1.15 > area.width {
-            font = max(minFont, font - 0.5)
+        func attempt(_ f: CGFloat, strict: Bool) -> [PlacedColumn]? {
+            let colW = f * 1.12
+            if strict {
+                let maxCols = max(1, Int(area.width / colW))
+                for n in 1...maxCols {
+                    guard let cols = placeColumns(f, right: area.midX + CGFloat(n) * colW / 2, maxCols: n, strict: true) else { continue }
+                    if cols.count < n, let tighter = placeColumns(f, right: area.midX + CGFloat(cols.count) * colW / 2,
+                                                                  maxCols: cols.count, strict: true) {
+                        return tighter
+                    }
+                    return cols
+                }
+                return nil
+            }
+            let count = placeColumns(f, right: area.maxX, maxCols: .max, strict: false)?.count ?? 1
+            var right = area.midX + CGFloat(count) * colW / 2
+            right = min(page.width, max(CGFloat(count) * colW, right))
+            return placeColumns(f, right: right, maxCols: .max, strict: false)
         }
-        let (per, count) = columns(font)
-        let colW = font * 1.15, step = font * 1.08
-        let totalW = CGFloat(count) * colW
-        var right = totalW <= area.width ? area.maxX - (area.width - totalW) / 2 : area.maxX
-        right = min(page.width, max(totalW, right))
 
-        func columnTop(_ c: Int) -> CGFloat {
-            // a single short column is centred in the block; several start at the top like the original
-            let n = min(per, chars.count - c * per)
-            return count == 1 ? area.minY + max(0, (area.height - CGFloat(n) * step) / 2) : area.minY
+        let floor = max(8, page.width / 110)
+        let hi = max(floor, min(g.charSize * 0.98, page.width / 16))
+        var font = hi
+        var best = attempt(hi, strict: true)
+        if best == nil {
+            if var ok = attempt(floor, strict: true) {
+                var lo = floor, top = hi
+                for _ in 0..<7 {
+                    let mid = (lo + top) / 2
+                    if let r = attempt(mid, strict: true) { ok = r; lo = mid } else { top = mid }
+                }
+                best = ok; font = lo
+            } else {
+                best = attempt(floor, strict: false); font = floor
+            }
         }
+        guard let cols = best else { return }
+        let colW = font * 1.12, step = font * 1.06
 
-        // white backing per column
-        ctx.setFillColor(UIColor.white.withAlphaComponent(0.96).cgColor)
-        for c in 0..<count {
-            let n = min(per, chars.count - c * per)
-            let r = CGRect(x: right - CGFloat(c + 1) * colW, y: columnTop(c), width: colW, height: CGFloat(n) * step)
-                .insetBy(dx: -font * 0.08, dy: -font * 0.12)
-            ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: colW * 0.25).cgPath)
+        // backing exactly the size of each written column
+        ctx.setFillColor(shape.backing.cgColor)
+        for c in cols {
+            ctx.fill(CGRect(x: c.x + (colW - font) / 2, y: c.top, width: font, height: CGFloat(c.chars.count) * step))
         }
-        ctx.fillPath()
-
         let attrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: font, weight: .semibold),  // falls back to PingFang / Hiragino for CJK
-            .foregroundColor: UIColor.black,
+            .foregroundColor: shape.ink,
         ]
         UIGraphicsPushContext(ctx)
-        for (i, ch) in chars.enumerated() {
-            let c = i / per, r = i % per
-            let glyph = String(verticalForms[ch] ?? ch) as NSString
-            let size = glyph.size(withAttributes: attrs)
-            let cell = CGRect(x: right - CGFloat(c + 1) * colW, y: columnTop(c) + CGFloat(r) * step, width: colW, height: step)
-            glyph.draw(at: CGPoint(x: cell.midX - size.width / 2, y: cell.midY - size.height / 2), withAttributes: attrs)
+        for c in cols {
+            for (r, ch) in c.chars.enumerated() {
+                let glyph = String(verticalForms[ch] ?? ch) as NSString
+                let size = glyph.size(withAttributes: attrs)
+                let cell = CGRect(x: c.x, y: c.top + CGFloat(r) * step, width: colW, height: step)
+                glyph.draw(at: CGPoint(x: cell.midX - size.width / 2, y: cell.midY - size.height / 2), withAttributes: attrs)
+            }
         }
         UIGraphicsPopContext()
     }
