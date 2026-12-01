@@ -2,9 +2,44 @@
 <Page
     x:Class="CortEX.Views.Library.LibraryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid>
-        <TextBlock Text="Library" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    NavigationCacheMode="Required">
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Padding="20,12,16,8" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Library" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
+            <AutoSuggestBox x:Name="SearchBox" Grid.Column="1" PlaceholderText="Search by title" QueryIcon="Find"
+                            MaxWidth="420" HorizontalAlignment="Stretch" Margin="16,0,8,0" VerticalAlignment="Center"
+                            TextChanged="SearchBox_TextChanged" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="LayoutButton" Click="Layout_Click" ToolTipService.ToolTip="Layout">
+                    <FontIcon x:Name="LayoutIcon" Glyph="&#xE8FD;" FontSize="16" />
+                </Button>
+                <Button Click="Import_Click" ToolTipService.ToolTip="Import">
+                    <FontIcon Glyph="&#xE8B5;" FontSize="16" />
+                </Button>
+                <Button Click="Refresh_Click" ToolTipService.ToolTip="Refresh (F5)">
+                    <FontIcon Glyph="&#xE72C;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Body" Padding="16,0,16,24" Spacing="14" />
+        </ScrollViewer>
+
+        <Grid x:Name="EmptyHost" Grid.Row="1" Visibility="Collapsed" />
+
+        <!-- export / preview overlays -->
+        <Grid x:Name="OverlayLayer" Grid.RowSpan="2" Visibility="Collapsed" />
     </Grid>
 </Page>
