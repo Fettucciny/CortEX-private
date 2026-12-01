@@ -41,6 +41,8 @@ public sealed partial class MainWindow : Window, Shell.IHost
         RestorePlacement();
         Closed += (_, _) => { SavePlacement(); Settings.Save(); };
         Shell.Host = this;
+        // settings/shell area: theme, lock screen, privacy screen, overlays, lifecycle
+        ShellChrome.Attach(this, Nav, ReaderLayer, LockLayer, Overlays, PrivacyLayer);
         ShowTab(AppTab.Gallery);
         Root.KeyboardAccelerators.Add(MakeAccelerator(Windows.System.VirtualKey.Escape, () =>
         {

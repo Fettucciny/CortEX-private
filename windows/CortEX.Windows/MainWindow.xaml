@@ -3,6 +3,7 @@
     x:Class="CortEX.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="using:CortEX.Views.Settings"
     Title="Cort:EX">
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -73,5 +74,19 @@
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
             <TextBlock x:Name="ToastText" />
         </Border>
+
+        <!-- app lock screen (settings/shell area) -->
+        <Grid x:Name="LockLayer" Grid.RowSpan="2" Visibility="Collapsed" />
+
+        <!-- global overlays: Safety Mode border, ECO / Offline pills, import toast, debug HUD -->
+        <settings:ShellOverlays x:Name="Overlays" Grid.RowSpan="2" />
+
+        <!-- privacy screen: minimized, session locked, or (optional) window not focused -->
+        <Grid x:Name="PrivacyLayer" Grid.RowSpan="2" Visibility="Collapsed" Background="#1C1C1E">
+            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xED1A;" FontSize="50" Foreground="#998E8E93" />
+                <TextBlock Text="Cort:EX" FontSize="22" FontWeight="Bold" Foreground="#808E8E93" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Grid>
     </Grid>
 </Window>
