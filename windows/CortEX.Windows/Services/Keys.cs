@@ -72,4 +72,10 @@ public static class Keys
     public const string ThumbnailSize = "win.thumbnailSize";
 
     public static string LocalReaderBookmark(int gid) => $"localReaderBookmark_{gid}";
+
+    // reader (Windows-only, spec-reader §21)
+    /// 0 = Auto (spread when the window is landscape and ≥ 900 DIP wide), 1 = Single, 2 = Double
+    public const string ReaderSpreadMode = "readerSpreadMode";
+    /// iOS `safetyMode` (missing = true); read by the reader for its load limits
+    public const string ReaderSafetyMode = "safetyMode";
 }
