@@ -10,7 +10,10 @@ public static class ThemeManager
 {
     private static Window? _window;
 
-    public static ElementTheme Requested => Settings.GetInt(Keys.AppTheme) switch
+    /// Default (no choice saved yet): Dark.
+    public const int DefaultTheme = 1;
+
+    public static ElementTheme Requested => Settings.GetInt(Keys.AppTheme, DefaultTheme) switch
     {
         1 => ElementTheme.Dark,
         2 => ElementTheme.Light,
@@ -34,6 +37,7 @@ public static class ThemeManager
     {
         if (_window?.Content is not FrameworkElement fe) return;
         fe.RequestedTheme = Requested;
+        ThemedMicaBackdrop.UpdateAll();
         UpdateTitleBar();
         LogManager.Shared.Log("App", $"theme {Requested} (dark={IsDark})");
     }

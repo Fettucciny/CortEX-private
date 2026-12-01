@@ -130,7 +130,7 @@ public sealed partial class EhBrowseView : UserControl
     {
         var avail = width - 16 - 12; // padding + scrollbar
         if (avail <= 0) return;
-        var (_, gw) = EhNav.GridColumns(avail, 180, 10);        _gridFactory.SetCellSize(_grid ? Repeater : null, _gridLayout, gw, Math.Round(gw * 1.5) + 70);
+        var (_, gw) = CortEX.Views.Common.GalleryGridSizing.Tile(avail, 10);        _gridFactory.SetCellSize(_grid ? Repeater : null, _gridLayout, gw, Math.Round(gw * 1.5) + 70);
         var (_, lw) = EhNav.GridColumns(avail, 420, 10, 1);
         _listFactory.SetCellSize(_grid ? null : Repeater, _listLayout, lw, 132);
     }

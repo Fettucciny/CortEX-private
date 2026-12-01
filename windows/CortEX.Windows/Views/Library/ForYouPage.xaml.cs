@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace CortEX.Views.Library;
 
-/// For You tab (iOS ForYouView): 6 nhentai recommendations from favourites and searches (ForYouRecommender).
+/// For You tab (iOS ForYouView): 16 nhentai recommendations (4 rows of 4) from favourites and searches (ForYouRecommender).
 public sealed partial class ForYouPage : Page
 {
     // view model state survives page re-creation
@@ -117,14 +117,14 @@ public sealed partial class ForYouPage : Page
         else _rateTimer.Stop();
 
         var width = Math.Max(300, ActualWidth - 40);
-        var cols = Math.Max(3, (int)Math.Floor((width + 10) / 190));
+        var cols = CortEX.Views.Common.GalleryGridSizing.Columns(width, 10);
         var cell = Math.Floor((width - 10 * (cols - 1)) / cols);
         var grid = new Grid { ColumnSpacing = 10, RowSpacing = 14 };
         for (var c = 0; c < cols; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         if (_items.Count == 0 && loading)
         {
-            for (var i = 0; i < 6; i++) Place(grid, i, cols, new Border { Height = cell / 0.7, CornerRadius = new CornerRadius(10), Background = LibUi.Placeholder });
+            for (var i = 0; i < ForYouRecommender.Count; i++) Place(grid, i, cols, new Border { Height = cell / 0.7, CornerRadius = new CornerRadius(10), Background = LibUi.Placeholder });
             Body.Children.Add(grid);
             return;
         }

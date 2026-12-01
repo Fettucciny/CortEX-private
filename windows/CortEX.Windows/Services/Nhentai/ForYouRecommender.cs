@@ -22,7 +22,8 @@ public static partial class ForYouRecommender
 
     public sealed record Result(List<NhGallery> Galleries, List<string> SeedTags, string? Language);
 
-    public const int Count = 6;
+    /// Four rows of four on Windows (iOS shows 6).
+    public const int Count = 16;
     private static readonly HashSet<string> IgnoredLanguages = ["translated", "rewrite", "speechless", "text cleaned"];
     private static void Log(string m) => LogManager.Shared.Log("ForYou", m);
 

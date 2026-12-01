@@ -237,7 +237,7 @@ public sealed partial class SettingsPage : Page
     {
         h.Children.Add(Header("Theme"));
         h.Children.Add(Card(Row("Theme", Segmented<int>([("System", 0), ("Dark", 1), ("Light", 2)],
-            Prefs.GetInt(Keys.AppTheme), v => Prefs.Set(Keys.AppTheme, v), "Theme"))));
+            Prefs.GetInt(Keys.AppTheme, ThemeManager.DefaultTheme), v => Prefs.Set(Keys.AppTheme, v), "Theme"))));
     }
 
     // ---- 7.8 Display ----

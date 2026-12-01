@@ -134,8 +134,7 @@ public sealed partial class NhGalleryCollection : UserControl
         }
         else
         {
-            var cols = Math.Max(2, (int)(avail / 190));
-            if (avail < 300) cols = 1;
+            var cols = CortEX.Views.Common.GalleryGridSizing.Columns(avail, 0);
             var w = Math.Floor(avail / cols);
             var cover = (w - 8) * 1.5;
             panel.ItemWidth = w;

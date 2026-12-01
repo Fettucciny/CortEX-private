@@ -500,8 +500,7 @@ public sealed partial class LibraryPage : Page, ILibraryHost
             if (grid)
             {
                 // adaptive columns, min 180 px, 2:3 covers + two title lines
-                var cols = Math.Max(2, (int)Math.Floor((width + 10) / 190));
-                var w = Math.Floor((width - 10 * (cols - 1)) / cols) - 0.5;
+                var (_, w) = CortEX.Views.Common.GalleryGridSizing.Tile(width, 10);
                 _layout.MinItemWidth = w;
                 _layout.MinItemHeight = w * 1.5 + 56;
                 _layout.ItemsStretch = UniformGridLayoutItemsStretch.None;
