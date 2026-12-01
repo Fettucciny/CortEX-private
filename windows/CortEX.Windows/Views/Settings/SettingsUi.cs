@@ -132,7 +132,15 @@ internal static class SettingsUi
         for (var i = 0; i < items.Count; i++) if (EqualityComparer<T>.Default.Equals(items[i].value, current)) idx = i;
         c.SelectedIndex = idx;
         if (name is not null) AutomationProperties.SetName(c, name);
-        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) changed(items[c.SelectedIndex].value); };
+        var last = current;
+        c.SelectionChanged += (_, _) =>
+        {
+            if (c.SelectedIndex < 0) return;
+            var v = items[c.SelectedIndex].value;
+            if (EqualityComparer<T>.Default.Equals(v, last)) return;
+            last = v;
+            changed(v);
+        };
         return c;
     }
 
@@ -143,7 +151,17 @@ internal static class SettingsUi
         foreach (var (label, _) in items) r.Items.Add(label);
         for (var i = 0; i < items.Count; i++) if (EqualityComparer<T>.Default.Equals(items[i].value, current)) r.SelectedIndex = i;
         if (name is not null) AutomationProperties.SetName(r, name);
-        r.SelectionChanged += (_, _) => { if (r.SelectedIndex >= 0) changed(items[r.SelectedIndex].value); };
+        // RadioButtons raises SelectionChanged for the initial selection once it's loaded; only real
+        // changes count (handlers that rebuild their section would otherwise loop and flicker)
+        var last = current;
+        r.SelectionChanged += (_, _) =>
+        {
+            if (r.SelectedIndex < 0) return;
+            var v = items[r.SelectedIndex].value;
+            if (EqualityComparer<T>.Default.Equals(v, last)) return;
+            last = v;
+            changed(v);
+        };
         return r;
     }
 
