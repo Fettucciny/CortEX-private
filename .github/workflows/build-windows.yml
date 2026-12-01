@@ -1,7 +1,8 @@
 name: Build Windows app
 
-# Builds the WinUI 3 Windows app (windows/CortEX.Windows) as a self-contained x64 folder, zipped.
-# - Pull requests / manual runs: the zip is uploaded as a workflow artifact.
+# Builds the WinUI 3 Windows app (windows/CortEX.Windows) as a self-contained x64 folder, zipped, plus
+# an Inno Setup installer with uninstaller (windows/installer/CortEX.iss).
+# - Pull requests / manual runs: the zip and the installer are uploaded as workflow artifacts.
 # - Push to main: also published as a GitHub Release tagged win-1.0.<run number>
 #   (the app's update checker looks for releases whose tag starts with "win-").
 
@@ -42,10 +43,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path publish/CortEX -DestinationPath "CortEX-Windows-$env:VERSION-x64.zip"
 
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup 6\ISCC.exe", "C:\Program Files\Inno Setup 6\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          & $iscc.FullName /Q "/DAppVersion=$env:VERSION" "/DSourceDir=$PWD\publish\CortEX" "/DOutputDir=$PWD" windows/installer/CortEX.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - uses: actions/upload-artifact@v4
         with:
           name: CortEX-Windows-${{ env.VERSION }}-x64
-          path: CortEX-Windows-${{ env.VERSION }}-x64.zip
+          path: |
+            CortEX-Windows-${{ env.VERSION }}-x64.zip
+            CortEX-Setup-${{ env.VERSION }}-x64.exe
 
       - name: Release
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -53,7 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "win-$env:VERSION" "CortEX-Windows-$env:VERSION-x64.zip" `
+          gh release create "win-$env:VERSION" "CortEX-Setup-$env:VERSION-x64.exe" "CortEX-Windows-$env:VERSION-x64.zip" `
             --title "CortEX for Windows $env:VERSION" `
-            --notes "Unzip anywhere and run CortEX.exe. Built from ${{ github.sha }}." `
+            --notes "Installer: run CortEX-Setup-$env:VERSION-x64.exe (no admin needed; uninstall from Settings > Apps). Portable: unzip CortEX-Windows-$env:VERSION-x64.zip anywhere and run CortEX.exe. Built from ${{ github.sha }}." `
             --target "${{ github.sha }}"
