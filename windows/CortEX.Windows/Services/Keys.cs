@@ -72,4 +72,25 @@ public static class Keys
     public const string ThumbnailSize = "win.thumbnailSize";
 
     public static string LocalReaderBookmark(int gid) => $"localReaderBookmark_{gid}";
+
+    // settings/shell area
+    public const string SafetyModeKey = "safetyMode";
+    public const string EcoLinkLowPower = "ecoLinkLowPower";
+    public const string AllowCellularDownload = "allowCellularDownload";
+    public const string UpdateCheckDisabled = "updateCheckDisabled";
+    public const string UpdateSkippedTag = "updateSkippedTag";
+    public const string UpstreamCheckDisabled = "upstreamCheckDisabled";
+    public const string UpstreamSkippedTag = "upstreamSkippedTag";
+    public const string UpstreamLastCheck = "upstreamLastCheck";
+    public const string EnglishDefaultsV1 = "englishDefaults.v1";
+    public const string DlQualityMigrated2 = "dlQualityMigrated2";
+    public const string TapDiagEnabled = "tapDiagEnabled";
+    public const string ShikigamiDestination = "shikigamiDestination";
+    public const string WebpPerfWarningSuppressed = "webpPerfWarningSuppressed";
+    /// unix seconds of the last automatic check for Windows builds (at most once a day)
+    public const string UpdateLastCheck = "win.updateLastCheck";
+    /// hide the window content behind the privacy screen when the window loses focus (default off)
+    public const string PrivacyOnDeactivate = "win.privacyOnDeactivate";
+    /// "tips.<TipName>.dismissed"
+    public static string TipDismissed(string tipName) => $"tips.{tipName}.dismissed";
 }
