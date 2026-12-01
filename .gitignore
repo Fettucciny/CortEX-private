@@ -51,3 +51,10 @@ credentials.json
 .aider*
 .opencode/
 .ornith/
+
+# Windows app (windows/)
+windows/**/bin/
+windows/**/obj/
+windows/**/publish/
+*.user
+.vs/

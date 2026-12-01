@@ -21,6 +21,8 @@ on:
   push:
     branches: [main]
     tags: ["*"]
+    # the Windows app has its own workflow
+    paths-ignore: ["windows/**", ".github/workflows/build-windows.yml"]
 
 permissions:
   contents: write

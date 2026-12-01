@@ -1,0 +1,75 @@
+namespace CortEX.Services;
+
+/// Settings keys, same strings as the iOS app's UDKey (so the meaning matches across both apps).
+public static class Keys
+{
+    // reading / saving
+    public const string AutoSaveOnRead = "autoSaveOnRead";
+    public const string ReadingOrder = "readingOrder";
+    public const string ReaderDirection = "readerDirection";
+
+    // image quality / processing
+    public const string OnlineQualityMode = "onlineQualityMode";
+    public const string DownloadQualityMode = "downloadQualityMode";
+    public const string HdrEnhancement = "hdrEnhancement";
+    public const string ImageEnhanceFilter = "imageEnhanceFilter";
+    public const string AiImageProcessing = "aiImageProcessing";
+    public const string PersonEnhancement = "personEnhancement";
+    public const string DenoiseEnabled = "denoiseEnabled";
+    public const string NoFilterMode = "noFilterMode";
+    public const string UseMetalPipeline = "useMetalPipeline";
+    public const string AiGenreClassification = "aiGenreClassification";
+
+    // animation
+    public const string AnimPlaybackMode = "animPlaybackMode";
+    public const string AnimMaxConcurrentPlay = "animMaxConcurrentPlay";
+    public const string AnimationDialogDontAskDefault = "animationDialogDontAskDefault";
+    public const string PreloadPlayback = "preloadPlayback";
+    public const string BoomerangMode = "boomerangMode";
+
+    // translation
+    public const string TranslationMode = "translationMode";
+    public const string TranslationLang = "translationLang";
+    public const string TranslationSourceLang = "translationSourceLang";
+    /// "apple" (on-device; on Windows: Windows OCR + no offline translator) or "server"
+    public const string TranslationEngine = "translationEngine";
+    public const string TranslationServerURL = "translationServerURL";
+    public const string TranslationServerModel = "translationServerModel";
+    public const string TranslationGlossary = "translationGlossary";
+    public const string TranslationOCRURL = "translationOCRURL";
+    public const string TagTranslation = "tagTranslation";
+
+    // cortex protocol
+    public const string CortexProtocolUnlocked = "cortexProtocolUnlocked";
+    public const string CortexCharacterAges = "cortex_character_ages";
+    public const string CortexEhTagsFetched = "cortex_eh_tags_fetched";
+
+    // auth
+    public const string BiometricLockEnabled = "biometricLockEnabled";
+
+    // display / layout
+    public const string AppTheme = "appTheme";
+    public const string GalleryListLayout = "galleryListLayout";
+    public const string NhSortMode = "nhSortMode";
+    public const string ExcludeAIGenerated = "excludeAIGenerated";
+    public const string LibraryListLayout = "libraryListLayout";
+    public const string DownloadsCompletedSortOrderRaw = "downloadsCompletedSortOrderRaw";
+    public const string ShowAdvancedSettings = "showAdvancedSettings";
+    public const string GachaSkipEffect = "gachaSkipEffect";
+    public const string TipsShownOnce = "tipsShownOnce";
+
+    // read state
+    public const string GrayOutReadGalleries = "grayOutReadGalleries";
+    public const string ReadHistoryKeys = "readHistory.v1";
+
+    // power / diagnostics
+    public const string EcoMode = "ecoMode";
+    public const string DebugLogEnabled = "debugLogEnabled";
+
+    // windows-only
+    public const string DownloadFolder = "win.downloadFolder";
+    public const string WindowPlacement = "win.windowPlacement";
+    public const string ThumbnailSize = "win.thumbnailSize";
+
+    public static string LocalReaderBookmark(int gid) => $"localReaderBookmark_{gid}";
+}
