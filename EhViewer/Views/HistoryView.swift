@@ -187,6 +187,7 @@ struct HistoryView: View {
             NhentaiCoverView(gallery: entry.gallery)
                 .frame(width: 80, height: 110)
                 .fullColorCorner(FullColorTag.isFullColor(entry.gallery), size: 20)
+                .languageCorner(GalleryLanguageTag.of(entry.gallery), size: 20)
                 .clipShape(RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {

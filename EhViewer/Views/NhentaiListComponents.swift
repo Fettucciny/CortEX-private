@@ -384,6 +384,7 @@ struct NhentaiCardView: View {
                 }
             }
             .fullColorCorner(FullColorTag.isFullColor(gallery), size: 20)
+            .languageCorner(GalleryLanguageTag.of(gallery), size: 20)
             .clipShape(RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous))
             .overlay(alignment: .bottomTrailing) {
                 if gallery.num_pages > 0 {

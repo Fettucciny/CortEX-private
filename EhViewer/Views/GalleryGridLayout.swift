@@ -55,6 +55,7 @@ struct GalleryGridCellView: View {
                         .aspectRatio(contentMode: .fill)
                 }
                 .fullColorCorner(FullColorTag.isFullColor(gallery), size: 22)
+                .languageCorner(GalleryLanguageTag.of(gallery), size: 22)
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
                     if gallery.pageCount > 0 {
@@ -123,6 +124,7 @@ struct NhentaiGridCellView: View {
                     }
                 }
                 .fullColorCorner(FullColorTag.isFullColor(gallery), size: 22)
+                .languageCorner(GalleryLanguageTag.of(gallery), size: 22)
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
                     if gallery.num_pages > 0 {

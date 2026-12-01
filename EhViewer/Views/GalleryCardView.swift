@@ -255,6 +255,7 @@ struct GalleryCardView: View {
             CachedImageView(url: gallery.coverURL, host: .exhentai, gid: gallery.gid)
                 .frame(width: 80, height: 110)
                 .fullColorCorner(FullColorTag.isFullColor(gallery), size: 20)
+                .languageCorner(GalleryLanguageTag.of(gallery), size: 20)
                 .clipShape(RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous))
                 .background(
                     RoundedRectangle(cornerRadius: CardDesign.coverCorner, style: .continuous)

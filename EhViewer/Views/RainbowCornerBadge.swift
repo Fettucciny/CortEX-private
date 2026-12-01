@@ -71,6 +71,107 @@ extension View {
             if show { RainbowCornerBadge(size: size) }
         }
     }
+
+    /// Adds the language wedge (CN / JP / EN) in the top-left corner when the language is known.
+    func languageCorner(_ language: GalleryLanguageTag.Code?, size: CGFloat = 24) -> some View {
+        overlay(alignment: .topLeading) {
+            if let language { LanguageCornerBadge(language: language, size: size) }
+        }
+    }
+}
+
+/// The gallery's language for the top-left cover wedge.
+nonisolated enum GalleryLanguageTag {
+    enum Code: String, Sendable {
+        case cn = "CN", jp = "JP", en = "EN"
+    }
+
+    /// From tag names (with or without a "language:" prefix) and the title's usual markers.
+    /// `untaggedIsJapanese`: E-Hentai doesn't tag Japanese originals, so a gallery whose tags are
+    /// known but carry no language is Japanese.
+    static func detect(tags: [String], title: String, untaggedIsJapanese: Bool = false) -> Code? {
+        let langs = Set(tags.map { t -> String in
+            let l = t.lowercased().trimmingCharacters(in: .whitespaces)
+            return l.hasPrefix("language:") ? String(l.dropFirst("language:".count)).trimmingCharacters(in: .whitespaces) : l
+        })
+        if langs.contains("chinese") { return .cn }
+        if langs.contains("english") { return .en }
+        if langs.contains("japanese") { return .jp }
+        let t = title.lowercased()
+        if ["[chinese]", "中国翻訳", "中國翻譯", "汉化", "漢化", "中国語", "[中文]", "中文"].contains(where: t.contains) { return .cn }
+        if t.contains("[english]") { return .en }
+        if t.contains("[japanese]") || t.contains("日本語") { return .jp }
+        if untaggedIsJapanese && !tags.isEmpty { return .jp }
+        return nil
+    }
+
+    /// nhentai: language tags, or the well-known tag ids that v2 list items carry instead of tags.
+    static func of(_ g: NhentaiClient.NhGallery) -> Code? {
+        var names = (g.tags ?? []).filter { $0.type == "language" }.map(\.name)
+        if let ids = g.tagIDs {
+            if ids.contains(29963) { names.append("chinese") }
+            if ids.contains(12227) { names.append("english") }
+            if ids.contains(6346) { names.append("japanese") }
+        }
+        // stored title fields only (the computed titles may be main-actor isolated)
+        let title = [g.title.japanese, g.title.english, g.title.pretty].compactMap { $0 }.joined(separator: " ")
+        return detect(tags: names, title: title)
+    }
+
+    /// E-Hentai: language tags or the title; untagged galleries with known tags are Japanese.
+    static func of(_ g: Gallery) -> Code? {
+        detect(tags: g.tags, title: g.title, untaggedIsJapanese: true)
+    }
+}
+
+/// Language wedge for the top-left corner of a cover, mirroring the full-color wedge on the right.
+struct LanguageCornerBadge: View {
+    let language: GalleryLanguageTag.Code
+    var size: CGFloat = 24
+
+    private var color: Color {
+        switch language {
+        case .cn: return Color(red: 0.898, green: 0.224, blue: 0.208)
+        case .jp: return Color(red: 0.224, green: 0.286, blue: 0.671)
+        case .en: return Color(red: 0.0, green: 0.537, blue: 0.482)
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Wedge().fill(color)
+            Diagonal().stroke(.white.opacity(0.85), lineWidth: max(1, size / 22))
+            Text(language.rawValue)
+                .font(.system(size: (size * 0.3).rounded(), weight: .bold))
+                .foregroundStyle(.white)
+                .fixedSize()
+                .rotationEffect(.degrees(-45))
+                .position(x: size * 0.32, y: size * 0.32)
+        }
+        .frame(width: size, height: size)
+        .allowsHitTesting(false)
+        .accessibilityLabel(language.rawValue)
+    }
+
+    private struct Wedge: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            p.closeSubpath()
+            return p
+        }
+    }
+
+    private struct Diagonal: Shape {
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+            return p
+        }
+    }
 }
 
 #if canImport(UIKit)
