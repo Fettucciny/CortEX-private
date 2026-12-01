@@ -62,3 +62,11 @@ make it: describe it in your final report.
 Commit your work on your branch with a clear message ending in
 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Never push. Never commit secrets,
 cookies, tokens or personal data.
+
+## Hidden test runs (required)
+The user must never see the app's windows during automated testing (adult content). ALWAYS start the
+app with the environment variable `CORTEX_HIDDEN=1` (PowerShell: `$env:CORTEX_HIDDEN='1'` before
+`Start-Process`). The main window then opens off-screen, minimized, outside the taskbar/Alt+Tab.
+Any extra window you create (login, WebView windows, dialogs in their own windows) must check
+`MainWindow.IsHiddenTestRun` and stay hidden too (`AppWindow.Hide()` / off-screen). Never take
+screenshots of the app and never open site pages in a visible browser.
