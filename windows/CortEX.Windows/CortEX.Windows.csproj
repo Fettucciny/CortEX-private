@@ -35,4 +35,14 @@
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- dotnet publish of an unpackaged WinUI app leaves out the app's own resources.pri and compiled
+       XAML (.xbf); without them the app crashes on start. Copy them from the build output. -->
+  <Target Name="CopyXamlResourcesToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_XamlOut Include="$(OutDir)$(AssemblyName).pri" />
+      <_XamlOut Include="$(OutDir)**\*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_XamlOut)" DestinationFiles="@(_XamlOut->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

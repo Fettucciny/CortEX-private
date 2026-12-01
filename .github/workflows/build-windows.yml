@@ -1,0 +1,59 @@
+name: Build Windows app
+
+# Builds the WinUI 3 Windows app (windows/CortEX.Windows) as a self-contained x64 folder, zipped.
+# - Pull requests / manual runs: the zip is uploaded as a workflow artifact.
+# - Push to main: also published as a GitHub Release tagged win-1.0.<run number>
+#   (the app's update checker looks for releases whose tag starts with "win-").
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["windows/**", ".github/workflows/build-windows.yml"]
+  pull_request:
+    paths: ["windows/**", ".github/workflows/build-windows.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Publish
+        shell: pwsh
+        run: |
+          dotnet publish windows/CortEX.Windows/CortEX.Windows.csproj `
+            -c Release -p:Platform=x64 -r win-x64 --self-contained `
+            -p:Version=$env:VERSION -o publish/CortEX
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path publish/CortEX -DestinationPath "CortEX-Windows-$env:VERSION-x64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CortEX-Windows-${{ env.VERSION }}-x64
+          path: CortEX-Windows-${{ env.VERSION }}-x64.zip
+
+      - name: Release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "win-$env:VERSION" "CortEX-Windows-$env:VERSION-x64.zip" `
+            --title "CortEX for Windows $env:VERSION" `
+            --notes "Unzip anywhere and run CortEX.exe. Built from ${{ github.sha }}." `
+            --target "${{ github.sha }}"
