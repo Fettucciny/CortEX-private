@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using CortEX.Services;
 using CortEX.Services.EHentai;
 using CortEX.Services.Reader;
@@ -292,7 +291,7 @@ public sealed partial class EhGalleryDetailPage : Page
         {
             var cooldowns = Math.Max(0, (screens - 1) / 50);
             var minutes = (screens * 2 + cooldowns * 60) / 60;
-            var ok = await Shell.Confirm("Large Download Confirmation",
+            var ok = await CortEX.Services.AppShell.Dialogs.Confirm("Large Download Confirmation",
                 $"This gallery has {pages} pages (about {screens} screens). Over 100 screens may trigger a temporary E-Hentai ban (about 4 minutes).\n\n" +
                 $"With Safety Mode on, a 60-second cooldown is added every 50 screens (estimated time: about {minutes} min).\n\n" +
                 "Turning Safety Mode off skips the cooldown but raises the ban risk. Continue?", "Continue");
@@ -487,50 +486,8 @@ public sealed partial class EhGalleryDetailPage : Page
 
     private void ShowRemoved()
     {
-        var title = _gallery.Title;
-        var sp = new StackPanel { Spacing = 16, MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0) };
-        sp.Children.Add(new FontIcon { Glyph = "", FontSize = 50, Foreground = EhUi.Brush(EhUi.Red) });
-        sp.Children.Add(new TextBlock { Text = "This gallery has been removed from E-Hentai", HorizontalAlignment = HorizontalAlignment.Center, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center });
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        titleRow.Children.Add(new TextBlock { Text = title, FontSize = 12, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, MaxWidth = 480, VerticalAlignment = VerticalAlignment.Center });
-        var copy = new Button { Content = EhUi.Icon("", 13), Padding = new Thickness(6) };
-        ToolTipService.SetToolTip(copy, "Copy title");
-        copy.Click += async (_, _) =>
-        {
-            EhUi.Copy(title);
-            copy.Content = EhUi.Icon("", 13, EhUi.Brush(EhUi.Green));
-            await Task.Delay(1500);
-            copy.Content = EhUi.Icon("", 13);
-        };
-        titleRow.Children.Add(copy);
-        sp.Children.Add(titleRow);
-        var tip = new StackPanel { Spacing = 2 };
-        tip.Children.Add(new TextBlock { Text = "Recover Removed Gallery", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        tip.Children.Add(new TextBlock { Text = "Auto-search across nhentai, nyahentai, hitomi.la. Copy title for manual search", FontSize = 12, Foreground = EhUi.Secondary, TextWrapping = TextWrapping.Wrap });
-        sp.Children.Add(EhUi.Card(null, tip));
-
-        var query = RecoveryQuery(title);
-        Button Btn(string text, Windows.UI.Color color, Action click)
-        {
-            var b = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Stretch, Background = EhUi.Brush(color), Foreground = new SolidColorBrush(Microsoft.UI.Colors.White), Height = 40, CornerRadius = new CornerRadius(12) };
-            b.Click += (_, _) => click();
-            return b;
-        }
-        sp.Children.Add(Btn("Search on nhentai", EhUi.Orange, () => EhHooks.SearchOnNhentai(query)));
-        sp.Children.Add(Btn("Search on nyahentai.one", Windows.UI.Color.FromArgb(255, 150, 80, 200),
-            () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("https://nyahentai.one/?s=" + Uri.EscapeDataString(query)))));
-        sp.Children.Add(Btn("Search on hitomi.la", Windows.UI.Color.FromArgb(255, 230, 90, 150),
-            () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("https://hitomi.la/search.html?" + Uri.EscapeDataString(query)))));
-        ShowState(sp);
+        var panel = new CortEX.Views.Nhentai.NhRecoveryPanel(_gallery.Title) { Margin = new Thickness(0, 24, 0, 0) };
+        ShowState(panel);
     }
 
-    /// Title without [..] / (..) groups, cut at the first '|'.
-    public static string RecoveryQuery(string title)
-    {
-        var q = Regex.Replace(title, @"\[[^\]]*\]", "");
-        q = Regex.Replace(q, @"\([^)]*\)", "");
-        var bar = q.IndexOf('|');
-        if (bar >= 0) q = q[..bar];
-        return q.Trim();
-    }
 }

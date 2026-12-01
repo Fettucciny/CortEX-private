@@ -1,33 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 
 namespace CortEX.Services.EHentai;
-
-/// "Exclude AI-generated" for E-H lists (shell spec 9.3). Local helper until the shared
-/// Services/Common/AIContentFilter exists; same rules.
-public static class EhAiFilter
-{
-    public const string ServerToken = "-other:\"ai generated$\"";
-
-    public static bool IsEnabled => Settings.GetBool(Keys.ExcludeAIGenerated);
-
-    private static readonly Regex TitleUpper = new(@"(?<![A-Za-z])(AI|ＡＩ)(?![A-Za-z])", RegexOptions.CultureInvariant);
-    private static readonly Regex TitleWords = new(@"(?<![A-Za-z])ai[ _-]?(generated|gen|art)(?![A-Za-z])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    public static bool IsAITagName(string name)
-    {
-        var l = name.ToLowerInvariant();
-        return l.Contains("ai generated") || l.Contains("ai-generated") || l.Contains("ai_generated");
-    }
-
-    public static bool TitleLooksAIGenerated(string title) => TitleUpper.IsMatch(title) || TitleWords.IsMatch(title);
-
-    public static bool IsAI(EhGallery g) => g.Tags.Any(IsAITagName) || TitleLooksAIGenerated(g.Title);
-
-    public static List<EhGallery> Filtered(IEnumerable<EhGallery> list) =>
-        IsEnabled ? list.Where(g => !IsAI(g)).ToList() : list.ToList();
-}
 
 /// Japanese search word → E-H tag (iOS TagTranslator). Longest matching prefix wins (quirk 1 fixed).
 public static class EhTagTranslator

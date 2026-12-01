@@ -146,14 +146,16 @@ public static class EhFavoritesCache
         Shell.OnUi(() => LocalChange?.Invoke(false, gid, null));
     }
 
-    /// Back-fill tags of cached favourites via api.php gdata (Settings' character census).
-    public static async Task<int> BackfillTagsAsync(CancellationToken ct = default)
+    /// Back-fill tags of cached favourites via api.php gdata (character census). all = every favourite,
+    /// else only those without cached tags.
+    public static async Task<int> BackfillTagsAsync(bool all = false, CancellationToken ct = default)
     {
         var list = All;
-        var missing = list.Where(g => g.Tags.Count == 0).Select(g => (g.Gid, g.Token)).ToList();
+        var missing = list.Where(g => all || g.Tags.Count == 0).Select(g => (g.Gid, g.Token)).ToList();
         if (missing.Count == 0) { Settings.Set(Keys.CortexEhTagsFetched, true); return 0; }
         var tags = await EhClient.FetchGalleryTags(missing, ct).ConfigureAwait(false);
-        var updated = list.Select(g => tags.TryGetValue(g.Gid, out var t) && g.Tags.Count == 0 ? g with { Tags = t } : g).ToList();
+        // re-read: the list may have changed while the API calls ran
+        var updated = All.Select(g => tags.TryGetValue(g.Gid, out var t) && t.Count > 0 ? g with { Tags = t } : g).ToList();
         Save(updated);
         Settings.Set(Keys.CortexEhTagsFetched, true);
         return tags.Count;

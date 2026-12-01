@@ -111,11 +111,10 @@ public static class EhCredentials
     }
 }
 
-/// Safety Mode (UD `safetyMode`, default ON; ECO forces it ON). Owned by settings; read here.
+/// Safety Mode as this area reads it: the shared AppShell.SafetyMode (ECO forces it on).
 public static class EhSafety
 {
-    public static bool IsEnabled =>
-        Settings.GetBool(Keys.EcoMode) || !Settings.Has("safetyMode") || Settings.GetBool("safetyMode", true);
+    public static bool IsEnabled => CortEX.Services.AppShell.SafetyMode.IsEnabledSnapshot || CortEX.Services.AppShell.EcoMode.IsEnabled;
 
     /// Sleep only when Safety Mode is on. Swallows cancellation (callers check the token afterwards).
     public static async Task Delay(int ms, CancellationToken ct = default)

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using CortEX.Services.Common;
 
 namespace CortEX.Services.EHentai;
 
@@ -41,9 +42,12 @@ public sealed class EhGalleryListModel
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(BaseQuery)) parts.Add(BaseQuery);
         if (!string.IsNullOrWhiteSpace(text)) parts.Add(text);
-        if (EhAiFilter.IsEnabled) parts.Add(EhAiFilter.ServerToken);
+        if (AIContentFilter.IsEnabled) parts.Add(AIContentFilter.EhentaiQueryToken);
         return parts.Count == 0 ? null : string.Join(" ", parts);
     }
+
+    private static List<EhGallery> AiFiltered(IEnumerable<EhGallery> list) =>
+        AIContentFilter.Filtered(list, g => g.Tags, g => g.Title);
 
     private string CacheKey => $"list_{(CategoryFilter?.ToString() ?? "all")}_{BuildQuery() ?? ""}".Replace(' ', '_');
 
@@ -81,7 +85,7 @@ public sealed class EhGalleryListModel
         {
             var cached = EhStorage.LoadList(cacheKey);
             var placeholder = cached is { Count: > 0 } ? cached : UseFavoritesPlaceholder ? EhFavoritesCache.All : [];
-            foreach (var g in EhAiFilter.Filtered(placeholder)) Galleries.Add(g);
+            foreach (var g in AiFiltered(placeholder)) Galleries.Add(g);
             IsShowingPlaceholder = Galleries.Count > 0;
         }
         IsLoading = true;
@@ -95,7 +99,7 @@ public sealed class EhGalleryListModel
                 ? await EhClient.FetchByUrl(next, Host, ct)
                 : await EhClient.FetchGalleryList(Host, BuildQueryWithTagTranslation(), CategoryFilter, MinRating, ct);
             if (ct.IsCancellationRequested) return;
-            var filtered = EhAiFilter.Filtered(list);
+            var filtered = AiFiltered(list);
             if (reset)
             {
                 Galleries.Clear();

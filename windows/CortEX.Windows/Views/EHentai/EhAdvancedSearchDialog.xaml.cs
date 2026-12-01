@@ -43,7 +43,7 @@ public sealed partial class EhAdvancedSearchDialog : ContentDialog
         }
         UpdateStars();
 
-        AiToggle.IsOn = EhAiFilter.IsEnabled;
+        AiToggle.IsOn = CortEX.Services.Common.AIContentFilter.IsEnabled;
         AiToggle.Toggled += (_, _) => AppSettings.Set(Keys.ExcludeAIGenerated, AiToggle.IsOn);
 
         foreach (var c in EhCategory.All)

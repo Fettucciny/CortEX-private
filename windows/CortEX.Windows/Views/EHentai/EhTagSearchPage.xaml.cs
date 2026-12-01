@@ -123,7 +123,6 @@ public sealed partial class EhTagSearchPage : Page
 
     private async void Filter_Click(object sender, RoutedEventArgs e)
     {
-        if (XamlRoot is null) return;
         var rating = _state.MinRating;
         var langs = new HashSet<string>(_state.Languages);
 
@@ -170,10 +169,9 @@ public sealed partial class EhTagSearchPage : Page
         var dlg = new ContentDialog
         {
             Title = "Filter", Content = new ScrollViewer { Content = panel, MaxHeight = 520 }, PrimaryButtonText = "Apply", CloseButtonText = "Close",
-            DefaultButton = ContentDialogButton.Primary, XamlRoot = XamlRoot,
+            DefaultButton = ContentDialogButton.Primary,
         };
-        ContentDialogResult res;
-        try { res = await dlg.ShowAsync(); } catch { return; }
+        var res = await CortEX.Services.AppShell.Dialogs.Show(dlg);
         if (res != ContentDialogResult.Primary) return;
         _state.MinRating = rating;
         _state.Languages.Clear();

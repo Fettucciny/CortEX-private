@@ -27,7 +27,8 @@ public sealed partial class EhAccountSettingsView : UserControl
         };
     }
 
-    /// Show the favourites-cache rows (Settings section "Favorites"). Default true.
+    /// Show the favourites-cache rows (Settings section "Favorites"). Default false: the settings page
+    /// builds that section itself through ShellHooks.
     public bool ShowFavoritesSection
     {
         get => FavoritesSection.Visibility == Visibility.Visible;
@@ -57,7 +58,7 @@ public sealed partial class EhAccountSettingsView : UserControl
 
     private async void Reload_Click(object sender, RoutedEventArgs e)
     {
-        if (!await Shell.Confirm("Reload all favorites", "Fetch all pages from server. May cause BAN. Continue?", "Execute")) return;
+        if (!await CortEX.Services.AppShell.Dialogs.Confirm("Reload all favorites", "Fetch all pages from server. May cause BAN. Continue?", "Execute")) return;
         await EhFavoritesModel.Shared.FullRefreshFromServerAsync();
         Update();
     }

@@ -13,8 +13,8 @@
                     Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
         </Grid>
 
-        <!-- Favorites cache (Settings section "Favorites"; hide with ShowFavoritesSection=false) -->
-        <StackPanel x:Name="FavoritesSection" Spacing="6" Margin="0,8,0,0">
+        <!-- Favorites cache (Settings section "Favorites"; shown only with ShowFavoritesSection=true; the settings page has its own rows) -->
+        <StackPanel x:Name="FavoritesSection" Spacing="6" Margin="0,8,0,0" Visibility="Collapsed">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="Cache count" VerticalAlignment="Center" />
                 <TextBlock x:Name="CacheCountText" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
