@@ -154,6 +154,7 @@ public sealed partial class ReaderView : UserControl, IPageHost
         if (source.Id.StartsWith("eh:") || source.Id.StartsWith("nh:")) ReadHistoryStore.MarkRead(source.Id);
         _pendingStart = Math.Max(0, startPage);
         CortEX.Services.Settings.Changed += OnSettingChanged;
+        CortEX.Services.AppShell.ShellHooks.TranslationCacheResetRequested += OnTranslationCacheReset;
         UpdateEmptyState();
         if (Root.ActualWidth > 0) InitialLayout();
         if (ReaderPrefs.TranslationMode) StartTranslation();
@@ -166,6 +167,7 @@ public sealed partial class ReaderView : UserControl, IPageHost
         if (_closed) return;
         _closed = true;
         CortEX.Services.Settings.Changed -= OnSettingChanged;
+        CortEX.Services.AppShell.ShellHooks.TranslationCacheResetRequested -= OnTranslationCacheReset;
         StopTranslation();
         _resizeTimer.Stop(); _chromeTimer.Stop(); _scrubTimer.Stop();
         _scrollCts?.Cancel();
@@ -1138,6 +1140,14 @@ public sealed partial class ReaderView : UserControl, IPageHost
         else if (!on && _engine is not null) StopTranslation();
         TranslateButton.IsChecked = on;
     }
+
+    /// Settings > Reset Translation Cache: translate the pages again from scratch.
+    private void OnTranslationCacheReset() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_engine is null || _closed) return;
+        StopTranslation();
+        StartTranslation();
+    });
 
     private void StartTranslation()
     {
