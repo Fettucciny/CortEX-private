@@ -46,6 +46,22 @@ public sealed partial class MainWindow : Window, Shell.IHost
         {
             if (_reader is not null) CloseReader();
         }));
+        if (IsHiddenTestRun) HideForTesting();
+    }
+
+    /// Automated test runs (environment variable CORTEX_HIDDEN=1): the window is never seen —
+    /// moved off-screen, minimized, kept out of the taskbar and Alt+Tab. Window placement isn't saved.
+    public static bool IsHiddenTestRun { get; } = Environment.GetEnvironmentVariable("CORTEX_HIDDEN") == "1";
+
+    private void HideForTesting()
+    {
+        AppWindow.IsShownInSwitchers = false;
+        AppWindow.Move(new Windows.Graphics.PointInt32(-32000, -32000));
+        if (AppWindow.Presenter is OverlappedPresenter op) op.Minimize(false);
+        Activated += (_, _) =>
+        {
+            if (AppWindow.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Minimized } p) p.Minimize(false);
+        };
     }
 
     private static KeyboardAccelerator MakeAccelerator(Windows.System.VirtualKey key, Action action)
@@ -72,6 +88,7 @@ public sealed partial class MainWindow : Window, Shell.IHost
 
     private void SavePlacement()
     {
+        if (IsHiddenTestRun) return;
         var maximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) return;
         var pos = AppWindow.Position; var size = AppWindow.Size;
