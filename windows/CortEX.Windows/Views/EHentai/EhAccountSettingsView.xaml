@@ -3,8 +3,33 @@
     x:Class="CortEX.Views.EHentai.EhAccountSettingsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid>
-        <TextBlock Text="E-Hentai account" HorizontalAlignment="Center" VerticalAlignment="Center"
-                   Style="{StaticResource SubtitleTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-    </Grid>
+    <StackPanel Spacing="8">
+        <!-- Section "E-Hentai": login state -->
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <FontIcon x:Name="StateIcon" Glyph="&#xE930;" FontSize="18" VerticalAlignment="Center" />
+            <TextBlock x:Name="StateText" Grid.Column="1" VerticalAlignment="Center" />
+            <Button x:Name="LoginButton" Grid.Column="2" Content="Login" Click="Login_Click" />
+            <Button x:Name="LogoutButton" Grid.Column="2" Content="Logout" Click="Logout_Click"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+        </Grid>
+
+        <!-- Favorites cache (Settings section "Favorites"; hide with ShowFavoritesSection=false) -->
+        <StackPanel x:Name="FavoritesSection" Spacing="6" Margin="0,8,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Cache count" VerticalAlignment="Center" />
+                <TextBlock x:Name="CacheCountText" Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <StackPanel>
+                    <Button x:Name="ReloadButton" Content="Reload all favorites" Click="Reload_Click" />
+                    <TextBlock Text="Fetches all pages from server. Takes time and may cause BAN." FontSize="12" TextWrapping="Wrap"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,4,0,0" />
+                </StackPanel>
+                <StackPanel x:Name="ProgressPanel" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top" Visibility="Collapsed">
+                    <ProgressRing IsActive="True" Width="16" Height="16" />
+                    <TextBlock x:Name="ProgressText" FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </StackPanel>
 </UserControl>
