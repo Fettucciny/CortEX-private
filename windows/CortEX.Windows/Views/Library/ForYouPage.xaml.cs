@@ -174,7 +174,8 @@ public sealed partial class ForYouPage : Page
         pages.Margin = new Thickness(6);
         cover.Children.Add(pages);
         if (g.TagIDs?.Contains(NhTagIds.FullColor) == true || g.Tags?.Any(t => t.Name == "full color") == true)
-            cover.Children.Add(new RainbowCorner());
+            cover.Children.Add(new RainbowCorner(34));
+        if (NhLanguage.Of(g) is { } lang) cover.Children.Add(new CortEX.Views.Common.LanguageCorner(lang, 34));
         sp.Children.Add(cover);
         sp.Children.Add(new TextBlock { Text = g.EnglishTitle, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis });
         var host = new Button

@@ -69,6 +69,7 @@ public static class Keys
     // windows-only
     public const string DownloadFolder = "win.downloadFolder";
     public const string WindowPlacement = "win.windowPlacement";
+    public const string ReaderWindowPlacement = "win.readerWindowPlacement";
     public const string ThumbnailSize = "win.thumbnailSize";
 
     public static string LocalReaderBookmark(int gid) => $"localReaderBookmark_{gid}";

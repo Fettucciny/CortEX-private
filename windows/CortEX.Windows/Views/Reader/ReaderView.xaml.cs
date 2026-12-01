@@ -26,8 +26,11 @@ namespace CortEX.Views.Reader;
 /// page translation engine.
 public sealed partial class ReaderView : UserControl, IPageHost
 {
-    /// Raised when the reader wants to close (MainWindow removes it).
+    /// Raised when the reader wants to close (its ReaderWindow closes).
     public event Action? CloseRequested;
+
+    /// The window this reader lives in (full screen, caption-button insets, title-bar pass-through).
+    public ReaderWindow? HostWindow { get; set; }
 
     private IReaderSource? _source;
     private ReaderSession? _session;
@@ -187,7 +190,7 @@ public sealed partial class ReaderView : UserControl, IPageHost
         }
         ImageCache.Shared.ClearMemory();
         ClearTitleBarRegions();
-        if (_weSetFullScreen && App.Window is { IsFullScreen: true } w) w.SetFullScreen(false);
+        if (_weSetFullScreen && HostWindow is { IsFullScreen: true } w) w.SetFullScreen(false);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
@@ -816,7 +819,7 @@ public sealed partial class ReaderView : UserControl, IPageHost
 
     private void ToggleFullScreen()
     {
-        if (App.Window is not { } w) return;
+        if (HostWindow is not { } w) return;
         if (MainWindow.IsHiddenTestRun) { LogManager.Shared.Log("Reader", "full screen skipped (hidden test run)"); return; }
         var on = !w.IsFullScreen;
         w.SetFullScreen(on);
@@ -830,7 +833,7 @@ public sealed partial class ReaderView : UserControl, IPageHost
     /// their clicks (the title text stays draggable). Cleared on close.
     private void UpdateTitleBarRegions()
     {
-        if (_closed || App.Window is not { } w || XamlRoot is null) return;
+        if (_closed || HostWindow is not { } w || XamlRoot is null) return;
         try
         {
             var scale = XamlRoot.RasterizationScale;
@@ -852,11 +855,11 @@ public sealed partial class ReaderView : UserControl, IPageHost
         catch (Exception e) { LogManager.Shared.Log("Reader", $"title bar regions: {e.Message}"); }
     }
 
-    private static void ClearTitleBarRegions()
+    private void ClearTitleBarRegions()
     {
         try
         {
-            if (App.Window is { } w)
+            if (HostWindow is { } w)
                 InputNonClientPointerSource.GetForWindowId(w.AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, []);
         }
         catch { }

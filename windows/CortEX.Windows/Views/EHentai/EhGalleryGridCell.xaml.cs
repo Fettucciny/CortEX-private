@@ -34,7 +34,9 @@ public sealed partial class EhGalleryGridCell : UserControl
             PagesBadge.Visibility = value.PageCount > 0 ? Visibility.Visible : Visibility.Collapsed;
             PagesText.Text = $"{value.PageCount}P";
             RainbowHost.Children.Clear();
-            if (value.IsFullColor) RainbowHost.Children.Add(new EhRainbowCorner(22));
+            if (value.IsFullColor) RainbowHost.Children.Add(new EhRainbowCorner(34));
+            if (CortEX.Views.Common.GalleryLanguageDetector.Detect(value.Tags, value.Title, untaggedIsJapanese: true) is { } lang)
+                RainbowHost.Children.Add(new CortEX.Views.Common.LanguageCorner(lang, 34));
             MetaRow.Children.Clear();
             MetaRow.Children.Add(EhUi.CategoryBadge(value.Cat, 9, shortName: true));
             if (value.Rating > 0) { _stars.Rating = value.Rating; MetaRow.Children.Add(_stars); }

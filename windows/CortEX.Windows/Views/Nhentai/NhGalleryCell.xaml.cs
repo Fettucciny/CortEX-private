@@ -50,6 +50,8 @@ public sealed partial class NhGalleryCell : UserControl
         ListImage.Source = null;
         GridRainbowHost.Child = null;
         ListRainbowHost.Child = null;
+        GridLangHost.Child = null;
+        ListLangHost.Child = null;
         if (g is null)
         {
             Opacity = 0.55;
@@ -71,8 +73,13 @@ public sealed partial class NhGalleryCell : UserControl
         GridPagesBadge.Visibility = ListPagesBadge.Visibility = pages.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (FullColorTag.IsFullColor(g))
         {
-            GridRainbowHost.Child = new RainbowCorner(22);
-            ListRainbowHost.Child = new RainbowCorner(20);
+            GridRainbowHost.Child = new RainbowCorner(34);
+            ListRainbowHost.Child = new RainbowCorner(28);
+        }
+        if (NhLanguage.Of(g) is { } lang)
+        {
+            GridLangHost.Child = new CortEX.Views.Common.LanguageCorner(lang, 34);
+            ListLangHost.Child = new CortEX.Views.Common.LanguageCorner(lang, 28);
         }
         SyncedMark.Visibility = ShowsSyncedMark && SyncedCheck?.Invoke(g.Id) == true ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(this, g.DisplayTitle);

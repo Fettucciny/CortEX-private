@@ -14,6 +14,7 @@
                     <FontIcon x:Name="GridPlaceholder" Glyph="&#xEB9F;" FontSize="28" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     <Image x:Name="GridImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <Border x:Name="GridRainbowHost" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                    <Border x:Name="GridLangHost" HorizontalAlignment="Left" VerticalAlignment="Top" />
                     <Border x:Name="GridPagesBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,6"
                             Padding="6,1" CornerRadius="8" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Visibility="Collapsed">
                         <TextBlock x:Name="GridPagesText" FontSize="10" />
@@ -38,6 +39,7 @@
                     <FontIcon x:Name="ListPlaceholder" Glyph="&#xEB9F;" FontSize="20" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     <Image x:Name="ListImage" Stretch="UniformToFill" />
                     <Border x:Name="ListRainbowHost" HorizontalAlignment="Right" VerticalAlignment="Top" />
+                    <Border x:Name="ListLangHost" HorizontalAlignment="Left" VerticalAlignment="Top" />
                     <Border x:Name="ListPagesBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,4"
                             Padding="5,1" CornerRadius="7" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" Visibility="Collapsed">
                         <TextBlock x:Name="ListPagesText" FontSize="9" />

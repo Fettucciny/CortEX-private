@@ -16,7 +16,6 @@ public sealed partial class MainWindow : Window, Shell.IHost
 {
     private readonly Dictionary<AppTab, Frame> _frames = [];
     private AppTab _current = AppTab.Gallery;
-    private ReaderView? _reader;
     private CancellationTokenSource? _toastCts;
 
     private static readonly Dictionary<AppTab, Type> RootPages = new()
@@ -39,15 +38,18 @@ public sealed partial class MainWindow : Window, Shell.IHost
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         AppWindow.Title = "Cort:EX";
         RestorePlacement();
-        Closed += (_, _) => { SavePlacement(); Settings.Save(); };
+        Closed += (_, _) =>
+        {
+            SavePlacement();
+            ReaderWindow.CloseAll();
+            Settings.Save();
+            // closing reader windows from here doesn't count as "last window closed": quit explicitly
+            Application.Current.Exit();
+        };
         Shell.Host = this;
         // settings/shell area: theme, lock screen, privacy screen, overlays, lifecycle
         ShellChrome.Attach(this, Nav, ReaderLayer, LockLayer, Overlays, PrivacyLayer);
         ShowTab(AppTab.Gallery);
-        Root.KeyboardAccelerators.Add(MakeAccelerator(Windows.System.VirtualKey.Escape, () =>
-        {
-            if (_reader is not null) CloseReader();
-        }));
         if (IsHiddenTestRun) HideForTesting();
     }
 
@@ -146,25 +148,12 @@ public sealed partial class MainWindow : Window, Shell.IHost
 
     // MARK: reader
 
-    public void OpenReader(IReaderSource source, int startPage, LaunchRoute route)
-    {
-        CloseReader();
-        _reader = new ReaderView();
-        _reader.CloseRequested += CloseReader;
-        ReaderLayer.Children.Add(_reader);
-        ReaderLayer.Visibility = Visibility.Visible;
-        _reader.Open(source, startPage, route);
-        _reader.Focus(FocusState.Programmatic);
-    }
+    /// Each gallery opens in its own reader window (several can be open; each closes on its own).
+    public void OpenReader(IReaderSource source, int startPage, LaunchRoute route) =>
+        _ = new ReaderWindow(source, startPage, route);
 
-    public void CloseReader()
-    {
-        if (_reader is null) return;
-        _reader.Shutdown();
-        ReaderLayer.Children.Clear();
-        ReaderLayer.Visibility = Visibility.Collapsed;
-        _reader = null;
-    }
+    /// Close every reader window.
+    public void CloseReader() => ReaderWindow.CloseAll();
 
     /// Full screen on / off (the reader's F11 / double-click).
     public void SetFullScreen(bool on) =>

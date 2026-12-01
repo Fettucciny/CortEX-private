@@ -75,7 +75,10 @@ public static class ShellChrome
         var minimized = sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized };
         if (minimized == _minimized) return;
         _minimized = minimized;
-        if (minimized) OnBackground("minimize");
+        // minimizing the main window while a reader window is open isn't leaving the app: hide the
+        // main window's content, but don't lock (that would hide the readers too)
+        if (minimized && CortEX.Views.Reader.ReaderWindow.AnyVisible) SetPrivacy(true);
+        else if (minimized) OnBackground("minimize");
         else OnForeground();
     }
 
