@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="CortEX.Views.EHentai.EhLoginDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Login" PrimaryButtonText="Login" SecondaryButtonText="Use Without Login" CloseButtonText="Cancel"
+    DefaultButton="Primary" PrimaryButtonClick="Dialog_PrimaryButtonClick">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+    </ContentDialog.Resources>
+    <ScrollViewer MaxHeight="560" Padding="0,0,14,0">
+        <StackPanel Spacing="10" MaxWidth="560">
+            <TextBlock Text="Log in with your E-Hentai account." FontWeight="Bold" TextWrapping="Wrap" />
+            <TextBlock TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="You can browse E-Hentai without logging in.&#x0a;Log in to use EXhentai (all galleries)." />
+
+            <TextBlock Text="How to obtain cookies:" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       Text="1. Log in to e-hentai.org in your browser&#x0a;2. Open the developer tools (F12) → Application/Storage → Cookies&#x0a;3. Copy ipb_member_id and ipb_pass_hash&#x0a;4. igneous is for EXhentai (optional)" />
+
+            <TextBlock Text="Credentials" FontWeight="SemiBold" Margin="0,4,0,0" />
+            <TextBox x:Name="MemberBox" PlaceholderText="ipb_member_id" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+            <TextBox x:Name="HashBox" PlaceholderText="ipb_pass_hash" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False"
+                     TextChanged="HashBox_TextChanged" />
+            <TextBox x:Name="IgneousBox" PlaceholderText="igneous" IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
+            <TextBlock Text="Required for EXhentai. E-Hentai works without it" FontSize="12"
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="ErrorText" Foreground="{ThemeResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+
+            <Button x:Name="BrowserLoginButton" Click="BrowserLogin_Click" HorizontalAlignment="Stretch" Margin="0,4,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE774;" FontSize="16" Foreground="#F5820A" />
+                    <TextBlock Text="Login via browser" Foreground="#F5820A" FontWeight="SemiBold" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="ClearCookiesButton" Click="ClearCookies_Click" HorizontalAlignment="Left" Padding="8,4"
+                    Background="Transparent" BorderThickness="0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                    <TextBlock x:Name="ClearCookiesText" Text="Clear EH cookies in the browser" FontSize="12"
+                               Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                </StackPanel>
+            </Button>
+            <Grid x:Name="HiddenWebHost" Width="1" Height="1" Opacity="0" IsHitTestVisible="False" />
+
+            <Expander Header="How to Login" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="How to Get Cookies" FontWeight="SemiBold" />
+                        <TextBlock TextWrapping="Wrap" FontSize="13"
+                                   Text="1. Go to e-hentai.org in your browser and log in&#x0a;2. Go to exhentai.org (OK if no Sad Panda)&#x0a;3. Get cookies via the browser's developer tools (F12)&#x0a;4. Copy and enter the following values:&#x0a;   • ipb_member_id — number (user ID)&#x0a;   • ipb_pass_hash — long alphanumeric string&#x0a;   • igneous — Required for EXhentai. E-Hentai works without it" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Easy Method" FontWeight="SemiBold" Foreground="#F5820A" />
+                        <TextBlock TextWrapping="Wrap" FontSize="13"
+                                   Text="If already logged in to exhentai in your browser:&#x0a;1. Open exhentai.org&#x0a;2. Press F12 and open the Application (Chrome/Edge) or Storage (Firefox) tab&#x0a;3. Select Cookies → https://exhentai.org&#x0a;4. Copy the values shown into the fields above&#x0a;Or simply use 'Login via browser'." />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Difference between E-Hentai and EXhentai" FontWeight="SemiBold" Foreground="#0A84FF" />
+                        <TextBlock TextWrapping="Wrap" FontSize="13"
+                                   Text="• E-Hentai: no login needed. Some tags are hidden&#x0a;• EXhentai: login required. All content available&#x0a;• Other adult content is available on both" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Notes" FontWeight="SemiBold" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <TextBlock TextWrapping="Wrap" FontSize="13"
+                                   Text="• igneous is only for EXhentai. Not needed if you only use E-Hentai&#x0a;• Cookies may be invalidated periodically&#x0a;• When using VPN, use the same country IP as when you logged in" />
+                    </StackPanel>
+                </StackPanel>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
+</ContentDialog>
