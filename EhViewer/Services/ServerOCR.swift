@@ -131,6 +131,70 @@ nonisolated enum ServerOCR {
             .filter { PageOCR.shouldTranslate($0, source: "ja") }
     }
 
+    /// Smaller blocks lying (partly) inside a bigger block's box: manga-ocr reads the bigger block's
+    /// whole box, so their text gets mixed into it. Bigger block index → the smaller ones.
+    static func nested(_ groups: [TextGroup]) -> [(outer: Int, inner: [Int])] {
+        var out: [(outer: Int, inner: [Int])] = []
+        for i in groups.indices {
+            let a = groups[i].rect
+            let inner = groups.indices.filter { j in
+                let b = groups[j].rect
+                guard j != i, b.width * b.height < a.width * a.height else { return false }
+                let x = a.intersection(b)
+                return !x.isNull && x.width * x.height >= 0.3 * b.width * b.height
+            }
+            if !inner.isEmpty { out.append((i, inner)) }
+        }
+        return out
+    }
+
+    #if canImport(UIKit)
+    /// The block's box cut from the page, with the given lines painted white and a white margin
+    /// around it (the detector needs some paper around the text), as JPEG
+    static func crop(_ cg: CGImage, box: CGRect, blank: [CGRect], margin: CGFloat) -> Data? {
+        let r = box.integral.intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard !r.isNull, r.width >= 8, r.height >= 8, let part = cg.cropping(to: r) else { return nil }
+        let m = max(8, margin.rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: r.width + 2 * m, height: r.height + 2 * m)
+        let img = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIImage(cgImage: part).draw(in: CGRect(x: m, y: m, width: r.width, height: r.height))
+            for b in blank { ctx.fill(b.offsetBy(dx: m - r.minX, dy: m - r.minY)) }
+        }
+        return img.jpegData(compressionQuality: 0.9)
+    }
+
+    /// Reads the bigger blocks again without the smaller blocks inside them. Their lines that belong to
+    /// a smaller block are dropped too (that block erases and writes there).
+    static func separateNested(_ groups: [TextGroup], page cg: CGImage, base: URL) async -> (groups: [TextGroup], reread: Int) {
+        var out = groups
+        var reread = 0
+        for (i, inner) in nested(groups) {
+            let others = inner.map { groups[$0] }
+            let blank = others.flatMap { o in o.lineRects.map { $0.insetBy(dx: -o.charSize * 0.2, dy: -o.charSize * 0.2) } }
+            let g = groups[i]
+            let box = g.rect.insetBy(dx: -g.charSize * 0.3, dy: -g.charSize * 0.3)
+            guard let jpeg = await Task.detached(priority: .userInitiated, operation: {
+                      crop(cg, box: box, blank: blank, margin: g.charSize * 1.5)
+                  }).value,
+                  let reply = try? await read(jpeg: jpeg, base: base) else { continue }
+            let text = normalize(reply.blocks.map(\.text).joined())
+            guard !text.isEmpty else { continue }
+            out[i].text = text
+            let kept = g.lineRects.filter { line in
+                !others.contains { PageOCR.overlapRatio(line, $0.rect) > 0.6 }
+            }
+            if !kept.isEmpty { out[i].lineRects = kept }
+            reread += 1
+        }
+        return (out, reread)
+    }
+    #endif
+
     /// manga-ocr writes "…" as "．．．"
     static func normalize(_ s: String) -> String {
         var out = ""

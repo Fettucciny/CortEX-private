@@ -709,9 +709,22 @@ nonisolated enum PageTranslationRenderer {
             // typical dialogue size on this page: much bigger text outside bubbles is sound effects
             let sizes = groups.map(\.charSize).sorted()
             let typical = sizes.isEmpty ? 0 : sizes[sizes.count / 2]
-            for g in groups where !g.translated.isEmpty {
-                draw(g, ctx: ctx.cgContext, page: size, original: cg, pixels: pixels, typicalSize: typical,
-                     cjkTarget: verticalCJK)
+            let drawn = groups.filter { !$0.translated.isEmpty }
+            var shapes = drawn.map { textShape(for: $0, pixels: pixels, page: size) }
+            // several texts in one bubble: each writes beside its own lines, not across the whole bubble
+            let bubbles = shapes.map(\.bubble)
+            for i in drawn.indices {
+                guard let b = bubbles[i] else { continue }
+                let others = drawn.indices.filter { j in
+                    j != i && bubbles[j].map { PageOCR.overlapRatio($0, b) > 0.8 } == true
+                }
+                if !others.isEmpty {
+                    shapes[i] = ownArea(drawn[i], shape: shapes[i], avoiding: others.map { drawn[$0].rect })
+                }
+            }
+            for (g, shape) in zip(drawn, shapes) {
+                draw(g, shape: shape, ctx: ctx.cgContext, page: size, original: cg, pixels: pixels,
+                     typicalSize: typical, cjkTarget: verticalCJK)
             }
         }
     }
@@ -785,6 +798,8 @@ nonisolated enum PageTranslationRenderer {
         var rowL: [Int] = [], rowR: [Int] = [], colT: [Int] = [], colB: [Int] = []
         /// the bubble's full inside per buffer row (not shrunk by the margin)
         var insideL: [Int] = [], insideR: [Int] = []
+        /// only the text's own part of its bubble (see `ownArea`)
+        var own = false
 
         /// The bubble's inside across the page row at y (page coordinates), nil outside it
         func insideExtent(atY y: CGFloat) -> (CGFloat, CGFloat)? {
@@ -838,6 +853,32 @@ nonisolated enum PageTranslationRenderer {
         let dark = cr * 0.3 + cg * 0.6 + cb * 0.1 < 0.43
         return TextShape(rect: r, bubble: nil, paper: bg,
                          backing: dark ? .black : .white, ink: dark ? .white : .black)
+    }
+
+    /// The text's own lines with a little room around them, inside its bubble, as a plain rectangle,
+    /// stepping out of the way of the other texts in the same bubble (`avoiding`, their boxes).
+    static func ownArea(_ g: TextGroup, shape: TextShape, avoiding others: [CGRect]) -> TextShape {
+        func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
+        var r = g.rect.insetBy(dx: -g.charSize * 0.3, dy: -g.charSize * 0.3).intersection(shape.bubble ?? shape.rect)
+        if r.isNull || r.width < 1 || r.height < 1 { r = g.rect }
+        let gap = g.charSize * 0.15
+        for o in others {
+            guard area(r.intersection(o)) > 0 else { continue }
+            // this text is the small one inside the other's box: it keeps its own box
+            if area(g.rect) < area(o), area(g.rect.intersection(o)) >= 0.3 * area(g.rect) { continue }
+            let cuts = [
+                CGRect(x: r.minX, y: r.minY, width: o.minX - gap - r.minX, height: r.height),
+                CGRect(x: o.maxX + gap, y: r.minY, width: r.maxX - o.maxX - gap, height: r.height),
+                CGRect(x: r.minX, y: r.minY, width: r.width, height: o.minY - gap - r.minY),
+                CGRect(x: r.minX, y: o.maxY + gap, width: r.width, height: r.maxY - o.maxY - gap),
+            ].filter { $0.width >= g.charSize && $0.height >= g.charSize }
+            if let best = cuts.max(by: { area($0) < area($1) }) { r = best }
+        }
+        var s = shape
+        s.rect = r
+        s.rowL = []; s.rowR = []; s.colT = []; s.colB = []
+        s.own = true
+        return s
     }
 
     /// Flood-fills the light paper around the text. A fill that stays enclosed is a speech bubble.
@@ -1018,9 +1059,9 @@ nonisolated enum PageTranslationRenderer {
         return UIColor(red: CGFloat(r / n) / 255, green: CGFloat(gg / n) / 255, blue: CGFloat(b / n) / 255, alpha: 1)
     }
 
-    private static func draw(_ g: TextGroup, ctx: CGContext, page: CGSize, original: CGImage, pixels: PagePixels?,
-                             typicalSize: CGFloat, cjkTarget: Bool) {
-        var shape = textShape(for: g, pixels: pixels, page: page)
+    private static func draw(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, original: CGImage,
+                             pixels: PagePixels?, typicalSize: CGFloat, cjkTarget: Bool) {
+        var shape = shape
         // a few bare kana on a "bubble" that isn't white (skin, clothes): a sound effect drawn on the art
         var paperMin: CGFloat = 1
         do {
@@ -1056,11 +1097,20 @@ nonisolated enum PageTranslationRenderer {
         }
         ctx.restoreGState()
 
-        // 2. the translation
+        // 2. the translation. An odd-shaped "bubble" (a see-through caption box, art showing through)
+        //    can leave less room than the original lines had: then it goes over the original lines
+        //    instead, where it fits bigger.
+        let alt: TextShape? = shape.bubble != nil && !shape.own ? ownArea(g, shape: shape, avoiding: []) : nil
         if cjkTarget && g.isVertical {
-            drawColumns(g, shape: shape, ctx: ctx, page: page, sizeCap: sizeCap)
+            var best = layoutColumns(g, shape: shape, page: page, sizeCap: sizeCap)
+            if let alt, let b = layoutColumns(g, shape: alt, page: page, sizeCap: sizeCap),
+               b.font > (best?.font ?? 0) * 1.15 { best = b }
+            if let best { paintColumns(best, shape: shape, ctx: ctx) }
         } else {
-            drawLines(g, shape: shape, ctx: ctx, page: page, cjkTarget: cjkTarget, sizeCap: sizeCap)
+            var best = layoutLines(g, shape: shape, page: page, cjkTarget: cjkTarget, sizeCap: sizeCap)
+            if let alt, let b = layoutLines(g, shape: alt, page: page, cjkTarget: cjkTarget, sizeCap: sizeCap),
+               b.font.pointSize > (best?.font.pointSize ?? 0) * 1.15 { best = b }
+            if let best { paintLines(best, shape: shape, ctx: ctx, page: page) }
         }
     }
 
@@ -1084,6 +1134,7 @@ nonisolated enum PageTranslationRenderer {
     }
 
     nonisolated struct PlacedLine { let text: String; let x: CGFloat; let y: CGFloat; let width: CGFloat }
+    nonisolated struct LineLayout { let lines: [PlacedLine]; let font: UIFont; let lh: CGFloat }
 
     /// Greedy wrap starting at `top`, each line as wide as the bubble allows at its height.
     /// strict: every line inside the shape, no word split, at most `maxLines`.
@@ -1118,10 +1169,10 @@ nonisolated enum PageTranslationRenderer {
 
     /// Horizontal lines, centred in the bubble, at the largest size (up to about the original
     /// character size) that fits inside it.
-    private static func drawLines(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, cjkTarget: Bool,
-                                  sizeCap: CGFloat) {
+    private static func layoutLines(_ g: TextGroup, shape: TextShape, page: CGSize, cjkTarget: Bool,
+                                    sizeCap: CGFloat) -> LineLayout? {
         let toks = tokens(g.translated, cjk: cjkTarget)
-        guard !toks.isEmpty else { return }
+        guard !toks.isEmpty else { return nil }
         let joiner = cjkTarget ? "" : " "
         let area = shape.rect
 
@@ -1168,9 +1219,12 @@ nonisolated enum PageTranslationRenderer {
                 best = attempt(floor, strict: false)
             }
         }
-        guard let best else { return }
-        let lines = best.lines, font = best.font
+        guard let best else { return nil }
+        return LineLayout(lines: best.lines, font: best.font, lh: best.lh)
+    }
 
+    private static func paintLines(_ layout: LineLayout, shape: TextShape, ctx: CGContext, page: CGSize) {
+        let lines = layout.lines, font = layout.font
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: shape.ink]
         let textHeight = font.ascender - font.descender
         var drawn: [(String, CGPoint, CGFloat)] = []
@@ -1197,12 +1251,13 @@ nonisolated enum PageTranslationRenderer {
     ]
 
     nonisolated struct PlacedColumn { let x: CGFloat; let top: CGFloat; let chars: ArraySlice<Character> }
+    nonisolated struct ColumnLayout { let font: CGFloat; let cols: [PlacedColumn] }
 
     /// Chinese / Japanese translation written vertically like the original: upright characters,
     /// columns top-to-bottom, first column on the right, each column as tall as the bubble allows.
-    private static func drawColumns(_ g: TextGroup, shape: TextShape, ctx: CGContext, page: CGSize, sizeCap: CGFloat) {
+    private static func layoutColumns(_ g: TextGroup, shape: TextShape, page: CGSize, sizeCap: CGFloat) -> ColumnLayout? {
         let chars = Array(g.translated).filter { !$0.isWhitespace && !$0.isNewline }
-        guard !chars.isEmpty else { return }
+        guard !chars.isEmpty else { return nil }
         let area = shape.rect
 
         func placeColumns(_ f: CGFloat, right: CGFloat, maxCols: Int, strict: Bool) -> [PlacedColumn]? {
@@ -1266,7 +1321,12 @@ nonisolated enum PageTranslationRenderer {
                 best = attempt(floor, strict: false); font = floor
             }
         }
-        guard let cols = best else { return }
+        guard let cols = best else { return nil }
+        return ColumnLayout(font: font, cols: cols)
+    }
+
+    private static func paintColumns(_ layout: ColumnLayout, shape: TextShape, ctx: CGContext) {
+        let font = layout.font, cols = layout.cols
         let colW = font * 1.12, step = font * 1.06
 
         // backing exactly the size of each written column
@@ -1433,10 +1493,13 @@ final class PageTranslationEngine: ObservableObject {
                         guard let jpeg = await Task.detached(priority: .userInitiated, operation: { ServerOCR.jpeg(cg) }).value
                         else { throw ServerTranslator.Failure.badReply }
                         let reply = try await ServerOCR.read(jpeg: jpeg, base: base)
-                        serverGroups = ServerOCR.groups(from: reply, pageWidth: cg.width)
-                        LogManager.shared.log("Translation", String(format: "page %d: server OCR %.2f s (%d KB), %d blocks, %d kept",
+                        let found = ServerOCR.groups(from: reply, pageWidth: cg.width)
+                        // a small block inside a big one's box: read the big one again without it
+                        let (separated, reread) = await ServerOCR.separateNested(found, page: cg, base: base)
+                        serverGroups = separated
+                        LogManager.shared.log("Translation", String(format: "page %d: server OCR %.2f s (%d KB), %d blocks, %d kept, %d re-read",
                                                                     page, Date().timeIntervalSince(t0), jpeg.count / 1024,
-                                                                    reply.blocks.count, serverGroups?.count ?? 0))
+                                                                    reply.blocks.count, separated.count, reread))
                     } catch {
                         guard !Task.isCancelled else { return true }
                         LogManager.shared.log("Translation", "page \(page): server OCR failed: \(error.localizedDescription)")
