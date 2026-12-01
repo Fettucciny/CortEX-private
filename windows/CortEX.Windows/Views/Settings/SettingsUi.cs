@@ -115,7 +115,9 @@ internal static class SettingsUi
 
     public static ToggleSwitch Toggle(bool value, Action<bool> changed, string? name = null)
     {
-        var t = new ToggleSwitch { IsOn = value, MinWidth = 0, OnContent = "On", OffContent = "Off", FlowDirection = FlowDirection.RightToLeft };
+        // plain left-to-right switch: the mirrored (RightToLeft) version used to put "On"/"Off" on the
+        // left flickered while on
+        var t = new ToggleSwitch { IsOn = value, MinWidth = 0, OnContent = "On", OffContent = "Off" };
         if (name is not null) AutomationProperties.SetName(t, name);
         t.Toggled += (_, _) => changed(t.IsOn);
         return t;
