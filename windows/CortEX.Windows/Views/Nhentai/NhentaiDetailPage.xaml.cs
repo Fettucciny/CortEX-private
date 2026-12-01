@@ -155,7 +155,8 @@ public sealed partial class NhentaiDetailPage : Page
         {
             _thumbCountShown = g.NumPages;
             ThumbRepeater.ItemsSource = Enumerable.Range(0, g.NumPages).Select(i => new NhThumbItem(g, i)).ToList();
-            if (g.Images?.Pages.Count > 0) _ = PrefetchThumbsAsync(g, _cts.Token);
+            // ECO: no background prefetch, cells load their own thumbnails as they appear
+            if (g.Images?.Pages.Count > 0 && !Services.AppShell.EcoMode.IsEnabled) _ = PrefetchThumbsAsync(g, _cts.Token);
         }
         UpdateFavoriteButton();
         UpdateDownloadButton();
@@ -298,9 +299,7 @@ public sealed partial class NhentaiDetailPage : Page
             CloseButtonText = "Cancel",
             XamlRoot = root,
         };
-        ContentDialogResult result;
-        try { result = await dialog.ShowAsync(); } catch { return; }
-        switch (result)
+        switch (await Services.AppShell.Dialogs.Show(dialog))
         {
             case ContentDialogResult.Primary: OpenUrl(NhentaiClient.GalleryPageURL(g.Id)); break;
             case ContentDialogResult.Secondary: Shell.Host?.CloseReader(); Shell.SelectTab(AppTab.Settings); break;
@@ -320,8 +319,7 @@ public sealed partial class NhentaiDetailPage : Page
     private async void FindChinese_Click(object sender, RoutedEventArgs e)
     {
         if (XamlRoot is null) return;
-        try { await new NhVersionDialog(_gallery) { XamlRoot = XamlRoot }.ShowAsync(); }
-        catch (Exception ex) { LogManager.Shared.Log("nhentai", $"version dialog failed: {ex.Message}"); }
+        await Services.AppShell.Dialogs.Show(new NhVersionDialog(_gallery) { XamlRoot = XamlRoot });
     }
 
     // MARK: download (library area wires the hooks)
