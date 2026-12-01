@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="CortEX.Views.Nhentai.NhTagSearchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CortEX.Views.Nhentai"
+    NavigationCacheMode="Enabled">
+    <Grid RowDefinitions="Auto,*">
+        <Grid Padding="16,8,12,4" ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                <Button x:Name="FilterButton" Padding="8,6" ToolTipService.ToolTip="Filter" AutomationProperties.Name="Filter">
+                    <FontIcon x:Name="FilterIcon" Glyph="&#xE71C;" FontSize="16" />
+                    <Button.Flyout>
+                        <Flyout x:Name="FilterFlyout">
+                            <StackPanel Spacing="6" Width="280">
+                                <TextBlock Text="Filter" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Languages to show" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <CheckBox x:Name="JapaneseBox" Content="Japanese" />
+                                <CheckBox x:Name="EnglishBox" Content="English" />
+                                <CheckBox x:Name="ChineseBox" Content="Chinese" />
+                                <TextBlock Text="Show only the selected languages (none selected = all languages)." TextWrapping="Wrap"
+                                           Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                    <Button Content="Clear" Click="Clear_Click" />
+                                    <Button Content="Apply" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button Padding="8,6" Click="Refresh_Click" ToolTipService.ToolTip="Refresh (F5)" AutomationProperties.Name="Refresh">
+                    <FontIcon Glyph="&#xE72C;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+        <local:NhGalleryCollection x:Name="List" Grid.Row="1" />
+    </Grid>
+</Page>
