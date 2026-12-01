@@ -190,9 +190,8 @@ public sealed partial class EhBrowseView : UserControl
 
     private async void Search_Click(object sender, RoutedEventArgs e)
     {
-        if (XamlRoot is null) return;
-        var dlg = new EhAdvancedSearchDialog(_model.Host, _lastLanguages) { XamlRoot = XamlRoot };
-        try { await dlg.ShowAsync(); } catch { return; }
+        var dlg = new EhAdvancedSearchDialog(_model.Host, _lastLanguages);
+        await CortEX.Services.AppShell.Dialogs.Show(dlg);
         if (!dlg.Applied) return;
         _lastLanguages = [.. dlg.Languages];
         _model.SearchText = dlg.Text;

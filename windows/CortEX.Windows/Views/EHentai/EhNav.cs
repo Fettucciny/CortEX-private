@@ -48,9 +48,7 @@ public static class EhNav
 
     public static async Task ShowLoginAsync()
     {
-        if (Shell.Host?.XamlRoot is not { } root) return;
-        try { await new EhLoginDialog { XamlRoot = root }.ShowAsync(); }
-        catch (Exception e) { LogManager.Shared.Log("Auth", $"login dialog: {e.Message}"); }
+        await CortEX.Services.AppShell.Dialogs.Show(new EhLoginDialog());
     }
 
     /// Column count / cell width for a width-adaptive grid.

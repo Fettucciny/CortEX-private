@@ -39,11 +39,4 @@ public static class EhHooks
     // HISTORY: the reader closed on `lastIndex` (e.g. offer "download the remaining pages").
     public static void ReaderClosed(EhGallery gallery, EhHost host, int lastIndex) { }
 
-    // NHENTAI: search nhentai for a removed E-H gallery and show up to 5 results (iOS: in-app nhentai
-    // search API, tap → open the nhentai reader). Fallback: open the nhentai.net search in the browser.
-    public static async void SearchOnNhentai(string query)
-    {
-        try { await Windows.System.Launcher.LaunchUriAsync(new Uri("https://nhentai.net/search/?q=" + Uri.EscapeDataString(query))); }
-        catch { }
-    }
 }
