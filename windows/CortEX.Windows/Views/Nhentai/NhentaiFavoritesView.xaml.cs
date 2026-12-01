@@ -17,7 +17,6 @@ public sealed partial class NhentaiFavoritesView : UserControl
     public NhentaiFavoritesView()
     {
         InitializeComponent();
-        NhSyncLog.Start();
         _sort = Services.Settings.GetString(NhKeys.FavoritesSort, "newest");
         List.Model = _model;
         List.PreviewRoute = LaunchRoute.NhFavorites;
@@ -137,11 +136,8 @@ public sealed partial class NhentaiFavoritesView : UserControl
     private void Layout_Click(object sender, RoutedEventArgs e) =>
         Services.Settings.Set(Keys.GalleryListLayout, IsList ? "grid" : "list");
 
-    private async void Log_Click(object sender, RoutedEventArgs e)
-    {
-        if (XamlRoot is null) return;
-        try { await new NhSyncLogDialog { XamlRoot = XamlRoot }.ShowAsync(); } catch { }
-    }
+    // the shared Sync log page (SyncDiagnostics ring: nhFav, nhBridge, nhAuth, ...)
+    private void Log_Click(object sender, RoutedEventArgs e) => Shell.Navigate(typeof(Settings.SyncLogPage));
 
     private void SyncTip_Closed(InfoBar sender, InfoBarClosedEventArgs args) => Services.Settings.Set(NhKeys.FavoritesTipDismissed, true);
 }

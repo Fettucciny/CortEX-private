@@ -18,7 +18,6 @@ public sealed partial class NhentaiBrowseView : UserControl
     public NhentaiBrowseView()
     {
         InitializeComponent();
-        NhSyncLog.Start();
         NhentaiFavoritesCache.WarmUp();
 
         List.Model = Model;
@@ -111,8 +110,7 @@ public sealed partial class NhentaiBrowseView : UserControl
         if (XamlRoot is null || _searchOpen) return;
         _searchOpen = true;
         var dialog = new NhSearchDialog(Model.Form, Model.SortMode) { XamlRoot = XamlRoot };
-        try { await dialog.ShowAsync(); }
-        catch (Exception e) { LogManager.Shared.Log("nhentai", $"search dialog failed: {e.Message}"); return; }
+        try { await Services.AppShell.Dialogs.Show(dialog); }
         finally { _searchOpen = false; }
         if (!dialog.Applied) return;
         ApplySearch(dialog.Form, dialog.Sort);

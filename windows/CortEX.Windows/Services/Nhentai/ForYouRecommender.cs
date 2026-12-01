@@ -107,7 +107,7 @@ public static partial class ForYouRecommender
 
     private static string TagCacheFile => Path.Combine(AppPaths.Data, "nhTagInfoCache.v1.json");
 
-    private static Dictionary<int, (string Type, string Name)> LoadTagCache()
+    internal static Dictionary<int, (string Type, string Name)> LoadTagCache()
     {
         var result = new Dictionary<int, (string, string)>();
         try
@@ -121,7 +121,7 @@ public static partial class ForYouRecommender
         return result;
     }
 
-    private static void SaveTagCache(Dictionary<int, (string Type, string Name)> cache)
+    internal static void SaveTagCache(Dictionary<int, (string Type, string Name)> cache)
     {
         try
         {
@@ -132,7 +132,7 @@ public static partial class ForYouRecommender
     }
 
     /// GET /api/v2/tags/ids, 100 per request, at most 300 ids per run; stops on the first error.
-    private static async Task<Dictionary<int, (string Type, string Name)>> ResolveTagsAsync(List<int> ids, CancellationToken ct)
+    internal static async Task<Dictionary<int, (string Type, string Name)>> ResolveTagsAsync(List<int> ids, CancellationToken ct)
     {
         var result = new Dictionary<int, (string, string)>();
         foreach (var chunk in ids.Take(300).Chunk(100))
