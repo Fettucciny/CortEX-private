@@ -65,6 +65,7 @@ public sealed partial class NhTagSearchPage : Page
         var lang = LanguageQuery();
         if (lang.Length > 0) parts.Add(lang);
         if (AIContentFilter.IsEnabled) parts.Add(AIContentFilter.NhentaiQueryToken);
+        parts.AddRange(ExcludedTags.NhentaiQueryTokens());
         return string.Join(" ", parts);
     }
 

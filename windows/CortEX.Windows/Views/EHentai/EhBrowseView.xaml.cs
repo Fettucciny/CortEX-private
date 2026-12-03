@@ -97,7 +97,7 @@ public sealed partial class EhBrowseView : UserControl
 
     private void OnSettingChanged(string key) => Shell.OnUi(() =>
     {
-        if (key == Keys.ExcludeAIGenerated && _model.Galleries.Count > 0 && _started) _ = _model.RefreshAsync();
+        if ((key == Keys.ExcludeAIGenerated || key == Keys.ExcludedTags) && _model.Galleries.Count > 0 && _started) _ = _model.RefreshAsync();
         else if (key == Keys.GalleryListLayout)
         {
             var g = AppSettings.GetString(Keys.GalleryListLayout, "grid") != "list";

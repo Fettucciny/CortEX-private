@@ -185,6 +185,7 @@ public static partial class NhentaiClient
         var g = await Task.Run(() => NhGallery.FromJson(JsonNode.Parse(body)), ct);
         if (g is null || g.Id <= 0) throw new NhentaiException($"nhentai: gallery {id} not found");
         AIContentFilter.Learn(g);
+        ExcludedTags.Learn(g);
         return g;
     }
 

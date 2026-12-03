@@ -52,6 +52,8 @@ public static class Keys
     public const string GalleryListLayout = "galleryListLayout";
     public const string NhSortMode = "nhSortMode";
     public const string ExcludeAIGenerated = "excludeAIGenerated";
+    /// Tags hidden on both sites, one per line (ExcludedTags)
+    public const string ExcludedTags = "excludedTags";
     public const string LibraryListLayout = "libraryListLayout";
     public const string DownloadsCompletedSortOrderRaw = "downloadsCompletedSortOrderRaw";
     public const string ShowAdvancedSettings = "showAdvancedSettings";

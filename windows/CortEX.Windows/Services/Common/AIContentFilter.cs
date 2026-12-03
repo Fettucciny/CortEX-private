@@ -41,17 +41,28 @@ public static partial class AIContentFilter
         tags.Any(IsAITagName) || TitleLooksAIGenerated(title);
 
     /// nhentai list without blacklisted works (blacklist on) and AI works (filter on).
+    /// Also drops works with a globally excluded tag (ExcludedTags).
     public static List<NhGallery> Filtered(IEnumerable<NhGallery> galleries)
     {
         var ai = IsEnabled;
         var blacklist = NhBlacklist.ActiveIDs;
-        if (!ai && blacklist.Count == 0) return galleries.ToList();
-        return galleries.Where(g => !NhBlacklist.IsBlacklisted(g, blacklist) && !(ai && IsAIGenerated(g))).ToList();
+        var excluded = ExcludedTags.Entries;
+        if (!ai && blacklist.Count == 0 && excluded.Count == 0) return galleries.ToList();
+        var excludedIds = ExcludedTags.NhentaiIDs(excluded);
+        return galleries.Where(g => !NhBlacklist.IsBlacklisted(g, blacklist)
+                                    && !ExcludedTags.IsExcluded(g, excluded, excludedIds)
+                                    && !(ai && IsAIGenerated(g))).ToList();
     }
 
-    /// Generic E-Hentai filter: `tagsOf` / `titleOf` read the gallery.
-    public static List<T> Filtered<T>(IEnumerable<T> galleries, Func<T, IEnumerable<string>> tagsOf, Func<T, string?> titleOf) =>
-        IsEnabled ? galleries.Where(g => !IsAIGenerated(tagsOf(g), titleOf(g))).ToList() : galleries.ToList();
+    /// Generic E-Hentai filter: `tagsOf` / `titleOf` read the gallery. Also drops excluded tags.
+    public static List<T> Filtered<T>(IEnumerable<T> galleries, Func<T, IEnumerable<string>> tagsOf, Func<T, string?> titleOf)
+    {
+        var ai = IsEnabled;
+        var excluded = ExcludedTags.Entries;
+        if (!ai && excluded.Count == 0) return galleries.ToList();
+        return galleries.Where(g => !ExcludedTags.IsExcluded(tagsOf(g), excluded)
+                                    && !(ai && IsAIGenerated(tagsOf(g), titleOf(g)))).ToList();
+    }
 
     // MARK: learned tag ids
 

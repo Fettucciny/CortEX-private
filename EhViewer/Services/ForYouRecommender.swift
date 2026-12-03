@@ -107,6 +107,12 @@ nonisolated enum ForYouRecommender {
         }
         for t in profile.excludedTags { profile.tagWeights[t] = nil }
         if AIContentFilter.isEnabled { profile.tagWeights["ai generated"] = nil }
+        let excluded = ExcludedTags.entries
+        if !excluded.isEmpty {
+            for tag in Array(profile.tagWeights.keys) where excluded.contains(where: { ExcludedTags.matches(nhType: "tag", name: tag, $0) }) {
+                profile.tagWeights[tag] = nil
+            }
+        }
         return profile
     }
 
@@ -148,7 +154,7 @@ nonisolated enum ForYouRecommender {
 
     private static let tagCacheKey = "nhTagInfoCache.v1"
 
-    private static func loadTagCache() -> [Int: (type: String, name: String)] {
+    static func loadTagCache() -> [Int: (type: String, name: String)] {
         guard let raw = UserDefaults.standard.dictionary(forKey: tagCacheKey) as? [String: [String]] else { return [:] }
         var out: [Int: (type: String, name: String)] = [:]
         for (k, v) in raw where v.count == 2 {
@@ -187,6 +193,7 @@ nonisolated enum ForYouRecommender {
     /// - Parameter recentlyShown: ids shown in previous refreshes (avoided when possible)
     static func recommend(recentlyShown: Set<Int>) async throws -> Result {
         await NhBlacklist.refreshIfNeeded()
+        await ExcludedTags.resolveNhentaiIDs()
         let profile = await buildProfile()
         let language = profile.preferredLanguage
         let pool = profile.topTags(25)
@@ -197,6 +204,7 @@ nonisolated enum ForYouRecommender {
             if let language { parts.append("language:" + quoted(language)) }
             parts += profile.excludedTags.prefix(3).map { "-tag:" + quoted($0) }
             if AIContentFilter.isEnabled { parts.append(AIContentFilter.nhentaiQueryToken) }
+            parts += ExcludedTags.nhentaiQueryTokens().filter { !parts.contains($0) }
             return parts.joined(separator: " ")
         }
 

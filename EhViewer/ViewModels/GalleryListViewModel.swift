@@ -187,6 +187,7 @@ class GalleryListViewModel: ObservableObject {
         if AIContentFilter.isEnabled {
             parts.append(AIContentFilter.ehentaiQueryToken)
         }
+        parts += ExcludedTags.ehentaiQueryTokens()
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
@@ -202,6 +203,7 @@ class GalleryListViewModel: ObservableObject {
         if AIContentFilter.isEnabled {
             parts.append(AIContentFilter.ehentaiQueryToken)
         }
+        parts += ExcludedTags.ehentaiQueryTokens()
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 }

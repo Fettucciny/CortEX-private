@@ -54,7 +54,7 @@ public sealed partial class NhentaiBrowseView : UserControl
 
     private void OnSettingChanged(string key)
     {
-        if (key == Keys.ExcludeAIGenerated) DispatcherQueue.TryEnqueue(() => _ = Model.RefreshAsync());
+        if (key == Keys.ExcludeAIGenerated || key == Keys.ExcludedTags) DispatcherQueue.TryEnqueue(() => _ = Model.RefreshAsync());
         else if (key == Keys.GalleryListLayout) DispatcherQueue.TryEnqueue(ApplyLayout);
         else if (key == Keys.GrayOutReadGalleries) DispatcherQueue.TryEnqueue(List.RebindVisible);
     }

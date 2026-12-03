@@ -78,6 +78,9 @@ public static partial class ForYouRecommender
         }
         foreach (var t in profile.ExcludedTags) profile.TagWeights.Remove(t);
         if (AIContentFilter.IsEnabled) profile.TagWeights.Remove("ai generated");
+        var excluded = ExcludedTags.Entries;
+        foreach (var t in profile.TagWeights.Keys.Where(t => excluded.Any(e => ExcludedTags.MatchesNh("tag", t, e))).ToList())
+            profile.TagWeights.Remove(t);
         return profile;
     }
 
@@ -159,6 +162,7 @@ public static partial class ForYouRecommender
     public static async Task<Result> RecommendAsync(IReadOnlySet<int> recentlyShown, CancellationToken ct = default)
     {
         await NhBlacklist.RefreshIfNeededAsync();
+        await ExcludedTags.ResolveNhentaiIDsAsync(ct);
         var profile = await BuildProfileAsync(ct);
         var language = profile.PreferredLanguage;
         var pool = profile.TopTags(25);
@@ -170,6 +174,7 @@ public static partial class ForYouRecommender
             if (language is not null) parts.Add("language:" + Quoted(language));
             parts.AddRange(profile.ExcludedTags.Take(3).Select(t => "-tag:" + Quoted(t)));
             if (AIContentFilter.IsEnabled) parts.Add(AIContentFilter.NhentaiQueryToken);
+            parts.AddRange(ExcludedTags.NhentaiQueryTokens().Where(t => !parts.Contains(t)).ToList());
             return string.Join(" ", parts);
         }
 

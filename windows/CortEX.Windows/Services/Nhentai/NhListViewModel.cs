@@ -174,7 +174,7 @@ public class NhPagedList
                 for (var i = 0; i < Items.Count; i++)
                 {
                     if (Items[i].Gallery?.Id != id) continue;
-                    if (AIContentFilter.IsEnabled && AIContentFilter.IsAIGenerated(full)) Items.RemoveAt(i);
+                    if ((AIContentFilter.IsEnabled && AIContentFilter.IsAIGenerated(full)) || ExcludedTags.IsExcluded(full)) Items.RemoveAt(i);
                     else Items[i] = new NhListEntry(full);
                     break;
                 }
@@ -215,7 +215,7 @@ public sealed class NhentaiListViewModel : NhPagedList
     }
 
     private string CacheKey(NhSortMode sort) =>
-        $"{sort.RawValue()}|{(IsSearchActive ? SearchText : "")}|{AIContentFilter.IsEnabled}|{NhBlacklist.IsEnabled}";
+        $"{sort.RawValue()}|{(IsSearchActive ? SearchText : "")}|{AIContentFilter.IsEnabled}|{NhBlacklist.IsEnabled}|{ExcludedTags.Raw}";
 
     protected override void OnFirstPageLoaded(List<NhGallery> list, bool hasMore)
     {
@@ -282,14 +282,19 @@ public sealed class NhentaiListViewModel : NhPagedList
     {
         var parts = new List<string>();
         if (IsSearchActive && SearchText.Length > 0) parts.Add(SearchText);
-        if (includeAI) parts.Add(AIContentFilter.NhentaiQueryToken);
+        if (includeAI)
+        {
+            if (AIContentFilter.IsEnabled) parts.Add(AIContentFilter.NhentaiQueryToken);
+            parts.AddRange(ExcludedTags.NhentaiQueryTokens());
+        }
         return string.Join(" ", parts);
     }
 
     private async Task<NhSearchResult> FetchPage(int page, NhSortMode? sortOverride, CancellationToken ct)
     {
         var sort = (sortOverride ?? SortMode).ApiSort();
-        if (!(AIContentFilter.IsEnabled && _useServerAIExclusion))
+        if (ExcludedTags.IsActive) await ExcludedTags.ResolveNhentaiIDsAsync(ct);
+        if (!((AIContentFilter.IsEnabled || ExcludedTags.IsActive) && _useServerAIExclusion))
             return await NhentaiClient.SearchAsync(BuildQuery(false), page, sort, ct);
         try
         {

@@ -43,6 +43,7 @@ public sealed class EhGalleryListModel
         if (!string.IsNullOrEmpty(BaseQuery)) parts.Add(BaseQuery);
         if (!string.IsNullOrWhiteSpace(text)) parts.Add(text);
         if (AIContentFilter.IsEnabled) parts.Add(AIContentFilter.EhentaiQueryToken);
+        parts.AddRange(ExcludedTags.EhentaiQueryTokens());
         return parts.Count == 0 ? null : string.Join(" ", parts);
     }
 

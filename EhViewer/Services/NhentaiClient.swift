@@ -268,6 +268,7 @@ nonisolated enum NhentaiClient {
         // id パース失敗 (フォールバック 0) は CDN 解決不能 + DL ディレクトリ衝突源なので弾く
         guard gallery.id > 0 else { throw URLError(.cannotParseResponse) }
         AIContentFilter.learn(from: gallery)
+        ExcludedTags.learn(from: gallery)
         return gallery
     }
 

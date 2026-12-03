@@ -71,6 +71,7 @@ public sealed partial class SettingsPage : Page
         Add("nhentai", BuildNhentai);
         Add("theme", BuildTheme);
         Add("display", BuildDisplay);
+        Add("excludedTags", BuildExcludedTags);
         Add("favorites", BuildFavorites);
         Add("quality", BuildQuality);
         Add("animation", BuildAnimation);
@@ -238,6 +239,72 @@ public sealed partial class SettingsPage : Page
         h.Children.Add(Header("Theme"));
         h.Children.Add(Card(Row("Theme", Segmented<int>([("System", 0), ("Dark", 1), ("Light", 2)],
             Prefs.GetInt(Keys.AppTheme, ThemeManager.DefaultTheme), v => Prefs.Set(Keys.AppTheme, v), "Theme"))));
+    }
+
+    // ---- Excluded tags (hidden on both sites; same key and format as iOS) ----
+
+    private bool _focusExcludedInput;
+
+    private void BuildExcludedTags(StackPanel h)
+    {
+        h.Children.Add(Header("Excluded tags"));
+        var entries = CortEX.Services.Common.ExcludedTags.Entries;
+        var rows = new List<UIElement?>();
+
+        var box = new TextBox { PlaceholderText = "Add tag, e.g. yaoi or female:futanari", IsSpellCheckEnabled = false };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, "Add excluded tag");
+        void AddTags()
+        {
+            var add = CortEX.Services.Common.ExcludedTags.Parse(box.Text).Where(e => !entries.Contains(e)).ToList();
+            box.Text = "";
+            if (add.Count == 0) return;
+            _focusExcludedInput = true;
+            CortEX.Services.Common.ExcludedTags.Save(entries.Concat(add));
+            Refresh("excludedTags");
+        }
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            e.Handled = true;
+            AddTags();
+        };
+        box.Loaded += (_, _) =>
+        {
+            if (!_focusExcludedInput) return;
+            _focusExcludedInput = false;
+            box.Focus(FocusState.Programmatic);
+        };
+        var addButton = Btn("Add", AddTags, accent: true);
+        var input = new Grid { ColumnSpacing = 8 };
+        input.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        input.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(addButton, 1);
+        input.Children.Add(box);
+        input.Children.Add(addButton);
+        rows.Add(Pad(input));
+
+        foreach (var entry in entries)
+        {
+            var remove = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 12 },
+                Background = Clear, BorderThickness = new Thickness(0), Padding = new Thickness(8),
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"Remove {entry.Line}");
+            ToolTipService.SetToolTip(remove, "Remove");
+            var target = entry;
+            remove.Click += (_, _) =>
+            {
+                CortEX.Services.Common.ExcludedTags.Save(entries.Where(e => e != target));
+                Refresh("excludedTags");
+            };
+            rows.Add(Row(entry.Line, remove, glyph: "\uED1A", glyphColor: Secondary));
+        }
+
+        rows.Add(CaptionRow("Works with any of these tags are hidden everywhere: browsing, search, tag pages and For You, on E-Hentai and nhentai. " +
+                            "A bare name matches every namespace; use female:, male:, artist:, parody:, character: or group: to be specific. " +
+                            "Separate several tags with commas."));
+        h.Children.Add(Card(rows));
     }
 
     // ---- 7.8 Display ----

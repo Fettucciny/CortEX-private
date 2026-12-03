@@ -67,6 +67,8 @@ struct SettingsView: View {
     @State private var nhAPIKeyStatus: String?
     @State private var nhAPIKeyChecking = false
     @AppStorage(NhBlacklist.enabledKey) private var nhHideBlacklisted = true
+    @AppStorage(UDKey.excludedTags) private var excludedTagsRaw = ""
+    @State private var excludedTagInput = ""
     @State private var showNhCDNVerify = false
     @State private var nhLoggedIn = NhentaiCookieManager.isLoggedIn()
     // nhentai ID/PW フォーム自動入力用
@@ -311,6 +313,8 @@ struct SettingsView: View {
                     Text("Deletes the read history of every work opened in the reader and shows them all as unread.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
+
+                excludedTagsSection
 
                 // 5. お気に入り
                 Section("Favorites") {
@@ -986,6 +990,58 @@ struct SettingsView: View {
             Text("Used for favorites sync, the favorite button and nhentai's higher rate limits; the website login stays as a fallback. The key is stored in the iPhone Keychain and never shown in logs. The blacklist is the one set on your nhentai account.")
                 .font(.caption2)
         }
+    }
+
+    /// Tags hidden everywhere on both sites (ExcludedTags)
+    @ViewBuilder
+    private var excludedTagsSection: some View {
+        let entries = ExcludedTags.parse(excludedTagsRaw)
+        Section {
+            HStack {
+                TextField("Add tag, e.g. yaoi or female:futanari", text: $excludedTagInput)
+                    .autocapitalization(.none)
+                    .disableAutocorrection(true)
+                    .submitLabel(.done)
+                    .onSubmit { addExcludedTags(to: entries) }
+                Button("Add") { addExcludedTags(to: entries) }
+                    .disabled(ExcludedTags.parse(excludedTagInput).isEmpty)
+            }
+            ForEach(entries, id: \.self) { entry in
+                HStack {
+                    Image(systemName: "eye.slash").foregroundStyle(.secondary)
+                    Text(entry.line)
+                    Spacer()
+                    Button {
+                        saveExcludedTags(entries.filter { $0 != entry })
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(entry.line)")
+                }
+            }
+            .onDelete { offsets in
+                var list = entries
+                list.remove(atOffsets: offsets)
+                saveExcludedTags(list)
+            }
+        } header: {
+            Text("Excluded tags")
+        } footer: {
+            Text("Works with any of these tags are hidden everywhere: browsing, search, tag pages and For You, on E-Hentai and nhentai. A bare name matches every namespace; use female:, male:, artist:, parody:, character: or group: to be specific. Separate several tags with commas.")
+                .font(.caption2)
+        }
+    }
+
+    private func addExcludedTags(to entries: [ExcludedTags.Entry]) {
+        let new = ExcludedTags.parse(excludedTagInput).filter { !entries.contains($0) }
+        excludedTagInput = ""
+        guard !new.isEmpty else { return }
+        saveExcludedTags(entries + new)
+    }
+
+    private func saveExcludedTags(_ entries: [ExcludedTags.Entry]) {
+        excludedTagsRaw = entries.map(\.line).joined(separator: "\n")
     }
 
     /// Translation engine: Apple on-device, or the home server (SakuraLLM, Japanese → Chinese)

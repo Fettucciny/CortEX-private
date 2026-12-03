@@ -114,7 +114,7 @@ class NhentaiListViewModel: ObservableObject {
                 let full = try await NhentaiClient.fetchGallery(id: targetID)
                 // await 復帰後: galleries は差し替わっている可能性 → id で現在位置を再特定。
                 if let idx = galleries.firstIndex(where: { $0.id == targetID }) {
-                    if AIContentFilter.isEnabled && AIContentFilter.isAIGenerated(full) {
+                    if (AIContentFilter.isEnabled && AIContentFilter.isAIGenerated(full)) || ExcludedTags.isExcluded(full) {
                         // Full detail revealed the "ai generated" tag → drop it from the list.
                         galleries.remove(at: idx)
                         if idx <= i { i -= 1 }
@@ -168,7 +168,7 @@ class NhentaiListViewModel: ObservableObject {
     private var prefetching = false
 
     private func cacheKey(_ sort: NhSortMode) -> String {
-        "\(sort.rawValue)|\(isSearchActive ? searchText : "")|\(AIContentFilter.isEnabled)|\(NhBlacklist.isEnabled)"
+        "\(sort.rawValue)|\(isSearchActive ? searchText : "")|\(AIContentFilter.isEnabled)|\(NhBlacklist.isEnabled)|\(ExcludedTags.raw)"
     }
 
     /// Sort picker changed: show the cached page 1 right away (re-fetch quietly if older than a minute).
@@ -205,7 +205,8 @@ class NhentaiListViewModel: ObservableObject {
     /// Fetch one result page with the current query + sort, applying the AI exclusion token when enabled.
     private func fetchPage(_ page: Int, sortOverride: NhSortMode? = nil) async throws -> NhentaiClient.NhSearchResult {
         let sort = (sortOverride ?? sortMode).apiSort
-        guard AIContentFilter.isEnabled && useServerAIExclusion else {
+        if ExcludedTags.isActive { await ExcludedTags.resolveNhentaiIDs() }
+        guard (AIContentFilter.isEnabled || ExcludedTags.isActive) && useServerAIExclusion else {
             return try await NhentaiClient.search(query: buildQuery(includeAIExclusion: false), page: page, sort: sort)
         }
         do {
@@ -233,7 +234,8 @@ class NhentaiListViewModel: ObservableObject {
             parts.append(searchText)
         }
         if includeAIExclusion {
-            parts.append(AIContentFilter.nhentaiQueryToken)
+            if AIContentFilter.isEnabled { parts.append(AIContentFilter.nhentaiQueryToken) }
+            parts += ExcludedTags.nhentaiQueryTokens()
         }
         return parts.joined(separator: " ")
     }

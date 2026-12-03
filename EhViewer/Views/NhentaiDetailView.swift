@@ -713,6 +713,7 @@ struct NhTagSearchResultView: View {
         if let lq = languageQuery, !lq.isEmpty { q += " " + lq }
         // Tag query is always a positive term, so the negative AI token is safe to add here.
         if AIContentFilter.isEnabled { q += " " + AIContentFilter.nhentaiQueryToken }
+        for token in ExcludedTags.nhentaiQueryTokens() { q += " " + token }
         return q
     }
 

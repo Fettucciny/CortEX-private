@@ -55,6 +55,16 @@ struct GalleryListView: View {
     /// nhentai search form (its own screen, NhentaiSearchView) — reopened with the last search.
     @State private var nhSearchForm = NhSearchForm()
     @AppStorage(UDKey.excludeAIGenerated) private var excludeAI = false
+    @AppStorage(UDKey.excludedTags) private var excludedTags = ""
+
+    /// A content filter changed (AI exclusion or the excluded tags list) → reload both sources.
+    private func reloadForFilterChange() {
+        Task { await nhVM.refresh() }
+        // Only reload E-Hentai if it was already loaded (don't wake it up when unused).
+        if !currentVM.galleries.isEmpty {
+            Task { await currentVM.refresh() }
+        }
+    }
 
     private var currentVM: GalleryListViewModel {
         switch selectedTab {
@@ -182,13 +192,8 @@ struct GalleryListView: View {
                 searchText = ""
             }
             // "Exclude AI-generated" toggled (in either search screen) → reload both sources.
-            .onChange(of: excludeAI) { _, _ in
-                Task { await nhVM.refresh() }
-                // Only reload E-Hentai if it was already loaded (don't wake it up when unused).
-                if !currentVM.galleries.isEmpty {
-                    Task { await currentVM.refresh() }
-                }
-            }
+            .onChange(of: excludeAI) { _, _ in reloadForFilterChange() }
+            .onChange(of: excludedTags) { _, _ in reloadForFilterChange() }
             #if !targetEnvironment(macCatalyst)
             // 田中要望 2026-05-01: ギャラリーをブラー透過 + 一回り小さい角丸ウィンドウで表示。
             // キャンセルボタン or 外周タップで閉じる。
