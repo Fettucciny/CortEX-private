@@ -46,4 +46,19 @@
     </ItemGroup>
     <Copy SourceFiles="@(_XamlOut)" DestinationFiles="@(_XamlOut->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
+
+  <!-- Slim the published folder:
+       - debug symbols that come with packages (libSkiaSharp.pdb is ~95 MB); the app's own CortEX.pdb stays
+       - Windows App SDK parts the app never calls: Windows AI / Windows ML with ONNX Runtime and DirectML
+         (~45 MB). The self-contained runtime copies them in; they're only loaded when those APIs are used. -->
+  <Target Name="SlimPublishFolder" AfterTargets="Publish;CopyXamlResourcesToPublish">
+    <ItemGroup>
+      <_Unused Include="$(PublishDir)*.pdb" Exclude="$(PublishDir)$(AssemblyName).pdb" />
+      <_Unused Include="$(PublishDir)onnxruntime*.dll;$(PublishDir)DirectML.dll;$(PublishDir)Microsoft.ML.OnnxRuntime.dll" />
+      <_Unused Include="$(PublishDir)Microsoft.Windows.AI.*" />
+      <_Unused Include="$(PublishDir)NpuDetect\**" />
+    </ItemGroup>
+    <Delete Files="@(_Unused)" />
+    <RemoveDir Directories="$(PublishDir)NpuDetect" />
+  </Target>
 </Project>
