@@ -28,6 +28,15 @@ public partial class App : Application
 
         LaunchTasks.Run();
         Window = new MainWindow();
+        if (!MainWindow.IsHiddenTestRun)
+        {
+            // home server: start loading the OCR and translation models when the app opens or comes back
+            Window.Activated += (_, e) =>
+            {
+                if (e.WindowActivationState != WindowActivationState.Deactivated)
+                    CortEX.Services.Translation.ServerOcr.WarmUp();
+            };
+        }
         Window.Activate();
         AppActivation.HandleInitial();
     }

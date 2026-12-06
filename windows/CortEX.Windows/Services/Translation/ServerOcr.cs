@@ -40,6 +40,22 @@ public static class ServerOcr
 
     public static async Task<bool> IsReachable(Uri baseUrl) => (await GetHealth(baseUrl))?.Ok == true;
 
+    private static long _lastWarmUp;
+
+    /// When the app opens or its window is activated: ask the server to load its models now. Its
+    /// /health starts manga-ocr and Sakura loading side by side (~6 s; they unload after 10 / 30 idle
+    /// minutes), so the first page doesn't wait ~15 s for them. Only with the home-server engine, at
+    /// most every 2 minutes; quietly does nothing away from home.
+    public static void WarmUp()
+    {
+        if (!ServerTranslator.IsEnabled || BaseUrl() is not { } baseUrl) return;
+        var now = Environment.TickCount64;
+        var last = Interlocked.Read(ref _lastWarmUp);
+        if (last != 0 && now - last < 120_000) return;
+        Interlocked.Exchange(ref _lastWarmUp, now);
+        _ = Task.Run(() => GetHealth(baseUrl));
+    }
+
     public sealed class Block
     {
         [JsonPropertyName("box")] public double[] Box { get; set; } = [];

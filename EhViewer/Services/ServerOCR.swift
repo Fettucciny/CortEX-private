@@ -44,6 +44,15 @@ nonisolated enum ServerOCR {
         await health(base)?.ok == true
     }
 
+    /// When the app opens or comes back: ask the server to load its models now. Its /health starts
+    /// manga-ocr and Sakura loading side by side (~6 s; they unload after 10 / 30 idle minutes), so
+    /// the first page doesn't wait ~15 s for them. Only with the home-server engine; quietly does
+    /// nothing away from home.
+    static func warmUp() {
+        guard ServerTranslator.isEnabled, let base = baseURL() else { return }
+        Task.detached(priority: .utility) { _ = await health(base) }
+    }
+
     nonisolated struct Block: Decodable {
         let box: [Double]
         let lines: [[[Double]]]

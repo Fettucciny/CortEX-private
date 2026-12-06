@@ -304,6 +304,7 @@ struct EhViewerApp: App {
                 CoreMLImageProcessor.shared.isAppActive = (newPhase == .active)
                 if newPhase == .active {
                     LogManager.shared.log("App", "scene active")
+                    ServerOCR.warmUp()  // home server: start loading the OCR and translation models
                 }
                 // Catch-all: アプリ非アクティブ化で全アニメ再生停止。
                 // reader の .onDisappear が取りこぼすケース (App Switcher など) でも確実に止める。
