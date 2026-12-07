@@ -29,9 +29,11 @@ public sealed class NhHeadlessPage : IDisposable
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         async void OnCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
         {
-            if (!args.IsSuccess) { tcs.TrySetResult(null); return; }
+            // A Cloudflare challenge comes with HTTP 403 (a failed navigation for WebView2): wait it out.
             var title = await NhWebEnvironment.ExecuteStringAsync(sender, "document.title");
             if (title.ToLowerInvariant() is var t && (t.Contains("just a moment") || t.Contains("cloudflare"))) return;
+            if (!args.IsSuccess && args.HttpStatusCode is 403 or 503) return;
+            if (!args.IsSuccess) { tcs.TrySetResult(null); return; }
             tcs.TrySetResult(title);
         }
         web.NavigationCompleted += OnCompleted;

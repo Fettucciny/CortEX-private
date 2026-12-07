@@ -13,7 +13,7 @@ namespace CortEX.Views.Nhentai;
 /// CDN hosts so Cloudflare sets cf_clearance). The user solves Cloudflare and presses the login button.
 public sealed class NhLoginWindow : Window
 {
-    public enum Mode { Login, CdnVerify }
+    public enum Mode { Login, CdnVerify, SiteVerify }
 
     private enum CdnPhase { Idle, Verifying, Done, Failed }
 
@@ -53,10 +53,20 @@ public sealed class NhLoginWindow : Window
         return w;
     }
 
+    /// Shows nhentai's Cloudflare check so the user can pass it. Completes when the window closes
+    /// (it closes itself once the site loads) or after three minutes.
+    public static async Task VerifySiteAsync()
+    {
+        var closed = new TaskCompletionSource();
+        var w = Open(Mode.SiteVerify, () => closed.TrySetResult());
+        if (await Task.WhenAny(closed.Task, Task.Delay(TimeSpan.FromMinutes(3))) != closed.Task)
+            try { w.Close(); } catch { }
+    }
+
     private NhLoginWindow(Mode mode)
     {
         _mode = mode;
-        Title = mode == Mode.Login ? "nhentai Login" : "CDN Verification";
+        Title = mode switch { Mode.Login => "nhentai Login", Mode.SiteVerify => "nhentai Verification", _ => "CDN Verification" };
         SystemBackdrop = new MicaBackdrop();
         AppWindow.Resize(new Windows.Graphics.SizeInt32(560, 860));
         try { AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico")); } catch { }
@@ -103,7 +113,8 @@ public sealed class NhLoginWindow : Window
     }
 
     private void UpdateTitle() =>
-        _title.Text = _mode == Mode.CdnVerify || _phase != CdnPhase.Idle ? "CDN Verification" : "nhentai Login";
+        _title.Text = _mode == Mode.SiteVerify ? "Confirm you are human. This window then closes."
+            : _mode == Mode.CdnVerify || _phase != CdnPhase.Idle ? "CDN Verification" : "nhentai Login";
 
     private async Task StartAsync()
     {
@@ -116,7 +127,7 @@ public sealed class NhLoginWindow : Window
             core.NavigationStarting += (_, _) => { if (_phase == CdnPhase.Idle) _loading.Visibility = Visibility.Visible; };
             core.NavigationCompleted += OnNavigationCompleted;
             if (_mode == Mode.CdnVerify) StartCdnVerification();
-            else core.Navigate("https://nhentai.net/login/");
+            else core.Navigate(_mode == Mode.SiteVerify ? "https://nhentai.net/" : "https://nhentai.net/login/");
         }
         catch (Exception e)
         {
@@ -127,6 +138,16 @@ public sealed class NhLoginWindow : Window
 
     private async void OnNavigationCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
     {
+        if (_mode == Mode.SiteVerify)
+        {
+            // the check page stays up for the user; once the site itself loads, keep the clearance and leave
+            var title = await NhWebEnvironment.ExecuteStringAsync(sender, "document.title");
+            if (NhWebEnvironment.IsChallengeTitle(title) || !args.IsSuccess) { _loading.Visibility = Visibility.Collapsed; return; }
+            await ExtractCdnCookiesAsync();
+            LogManager.Shared.Log("nhAuth", "site check passed");
+            Close();
+            return;
+        }
         _loading.Visibility = Visibility.Collapsed;
         if (_phase == CdnPhase.Verifying) { await OnCdnNavigationAsync(args.IsSuccess); return; }
         try

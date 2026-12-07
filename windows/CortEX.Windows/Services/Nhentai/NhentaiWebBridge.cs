@@ -25,6 +25,7 @@ public sealed class NhentaiWebBridge
     private Task<bool>? _init;
     private readonly object _initGate = new();
     private DateTime _publicAuthOffUntil = DateTime.MinValue;
+    private bool _challengeBlocked;
 
     public bool IsReady => _ready;
 
@@ -65,34 +66,24 @@ public sealed class NhentaiWebBridge
             await EnsureAuthCookiesAsync();
             if (await CookieAccessTokenAsync() is { } tok) NhentaiCookieManager.SaveToken(tok);
 
-            var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            async void OnCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+            var (ok, challenged) = await LoadHomeAsync(web, challengeSeconds: 10);
+            if (!ok && challenged && !MainWindow.IsHiddenTestRun)
             {
-                if (tcs.Task.IsCompleted) return;
-                if (!args.IsSuccess)
-                {
-                    Log($"init navigation failed: {args.WebErrorStatus}");
-                    tcs.TrySetResult(false);
-                    return;
-                }
-                var title = await NhWebEnvironment.ExecuteStringAsync(sender, "document.title");
-                if (NhWebEnvironment.IsChallengeTitle(title))
-                {
-                    Log($"init: Cloudflare challenge ({title}), waiting");
-                    return;
-                }
-                tcs.TrySetResult(true);
+                // Cloudflare wants a person. A visible window on the same profile lets the user pass the
+                // check; its clearance cookie then covers this hidden page too.
+                Log("init: the Cloudflare check needs the user, opening the verification window");
+                await CortEX.Views.Nhentai.NhLoginWindow.VerifySiteAsync();
+                (ok, challenged) = await LoadHomeAsync(web, challengeSeconds: 20);
             }
-            web.NavigationCompleted += OnCompleted;
-            web.Navigate(Home);
-            var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(30)));
-            web.NavigationCompleted -= OnCompleted;
-            var ok = done == tcs.Task && tcs.Task.Result;
             if (!ok)
             {
-                Log(done == tcs.Task ? "init failed" : "init timed out (30 s)");
+                Log(challenged ? "init failed: Cloudflare check not passed" : "init failed");
+                _challengeBlocked = challenged;
+                try { controller.Close(); } catch { }       // the next try starts a fresh one
+                _web = null; _controller = null;
                 return false;
             }
+            _challengeBlocked = false;
             var names = await NhWebEnvironment.ExecuteStringAsync(web, "document.cookie.split('; ').map(c => c.split('=')[0]).join(',')");
             Log($"ready; document.cookie names={names}");
             _ready = true;
@@ -104,6 +95,41 @@ public sealed class NhentaiWebBridge
             Log($"init error: {e.Message}");
             return false;
         }
+    }
+
+    /// Loads the home page. `ok` when it loaded past Cloudflare; `challenged` when a Cloudflare check
+    /// was shown. Gives up 30 s after the start, or `challengeSeconds` after a check appeared.
+    private static async Task<(bool ok, bool challenged)> LoadHomeAsync(CoreWebView2 web, int challengeSeconds)
+    {
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        DateTime? challengedAt = null;
+        async void OnCompleted(CoreWebView2 sender, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            if (tcs.Task.IsCompleted) return;
+            // Cloudflare serves its check page with HTTP 403, which WebView2 reports as a failed
+            // navigation. When the check passes the page loads the site again, so keep waiting.
+            var title = await NhWebEnvironment.ExecuteStringAsync(sender, "document.title");
+            if (NhWebEnvironment.IsChallengeTitle(title) || (!args.IsSuccess && args.HttpStatusCode is 403 or 503))
+            {
+                if (challengedAt is null) Log($"init: Cloudflare check (HTTP {args.HttpStatusCode}, {title}), waiting");
+                challengedAt ??= DateTime.UtcNow;
+                return;
+            }
+            if (!args.IsSuccess) Log($"init navigation failed: {args.WebErrorStatus} (HTTP {args.HttpStatusCode})");
+            tcs.TrySetResult(args.IsSuccess);
+        }
+        web.NavigationCompleted += OnCompleted;
+        try
+        {
+            web.Navigate(Home);
+            var started = DateTime.UtcNow;
+            while (!tcs.Task.IsCompleted && (DateTime.UtcNow - started).TotalSeconds < 30
+                   && !(challengedAt is { } at && (DateTime.UtcNow - at).TotalSeconds > challengeSeconds))
+                await Task.WhenAny(tcs.Task, Task.Delay(250));
+            if (!tcs.Task.IsCompleted && challengedAt is null) Log("init timed out (30 s)");
+            return (tcs.Task.IsCompleted && tcs.Task.Result, challengedAt is not null);
+        }
+        finally { web.NavigationCompleted -= OnCompleted; }
     }
 
     /// Drop the WebView; the next call starts a fresh one (after login / CDN verification).
@@ -121,7 +147,9 @@ public sealed class NhentaiWebBridge
     private async Task<CoreWebView2> RequireAsync()
     {
         if (!_ready) await InitializeAsync();
-        return _ready && _web is { } w ? w : throw new NhentaiException("Cannot connect to nhentai (bridge not ready)");
+        return _ready && _web is { } w ? w : throw new NhentaiException(_challengeBlocked
+            ? "nhentai asks to confirm you are human. Refresh to try again, and pass the check in the window that opens."
+            : "Cannot connect to nhentai (bridge not ready)");
     }
 
     // MARK: cookies
