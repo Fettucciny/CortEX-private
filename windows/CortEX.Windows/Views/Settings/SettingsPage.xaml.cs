@@ -535,7 +535,7 @@ public sealed partial class SettingsPage : Page
         if (_testingServer) return;
         if (ServerTranslator.Current() is not { } cfg)
         {
-            _testResult = "Enter a valid URL, e.g. http://192.168.50.10:11434";
+            _testResult = "Enter a valid URL, e.g. http://192.168.50.250:11434";
             Refresh("engine");
             return;
         }

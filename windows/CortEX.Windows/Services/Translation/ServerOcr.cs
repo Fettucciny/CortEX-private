@@ -12,7 +12,7 @@ namespace CortEX.Services.Translation;
 /// The page is sent as a JPEG; the reply is one block per bubble with its line boxes and text.
 public static class ServerOcr
 {
-    public const string DefaultUrl = "http://192.168.50.10:11435";
+    public const string DefaultUrl = "http://192.168.50.250:11435";
 
     public static bool Handles(string source) => ServerTranslator.IsEnabled && source.StartsWith("ja");
 

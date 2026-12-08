@@ -18,7 +18,7 @@ public static class ServerTranslator
 {
     public sealed record Config(Uri BaseUrl, string Model, string Glossary);
 
-    public const string DefaultUrl = "http://192.168.50.10:11434";
+    public const string DefaultUrl = "http://192.168.50.250:11434";
     public const string DefaultModel = "cortex-translate";
 
     /// Sakura's system prompt, verbatim from the model card (also built into the server alias).

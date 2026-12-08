@@ -93,10 +93,10 @@ Scene-phase handling (Windows mapping in section 4):
 | `translationLang` | string | `"en"` | target language |
 | `translationSourceLang` | string | `"auto"` | source language |
 | `translationEngine` | string | `"apple"` | `"apple"` or `"server"` |
-| `translationServerURL` | string | `http://192.168.50.10:11434` (code default) | server engine |
+| `translationServerURL` | string | `http://192.168.50.250:11434` (code default) | server engine |
 | `translationServerModel` | string | `cortex-translate` | server engine |
 | `translationGlossary` | string (multi-line) | `""` | server engine |
-| `translationOCRURL` | string | `http://192.168.50.10:11435` (code default) | server engine |
+| `translationOCRURL` | string | `http://192.168.50.250:11435` (code default) | server engine |
 | `tagTranslation` | bool | false | Settings > Search |
 | `cortexProtocolUnlocked` | bool | false | hidden "CORTEX PROTOCOL" |
 | `shikigamiDestination` | string | `""` | hidden, debug only |
@@ -730,7 +730,7 @@ PINSetupView (5.5), Benchmark (13.4), LogViewerView (11.2), NhentaiLoginView, Nh
 ### 8.3 Home-server translator: HTTP contract (ServerTranslator + ServerOCR)
 
 Settings resolution, `ServerTranslator.Current()`:
-- URL = `translationServerURL` (default `http://192.168.50.10:11434`), trimmed, with one trailing `/` removed.
+- URL = `translationServerURL` (default `http://192.168.50.250:11434`), trimmed, with one trailing `/` removed.
 - The scheme must be http or https and the host non-empty, otherwise null ("invalid").
 - Model = `translationServerModel`, trimmed; empty → `cortex-translate`.
 - Glossary = `translationGlossary` or "".
@@ -746,7 +746,7 @@ Endpoints (Ollama serving SakuraLLM, OpenAI-compatible):
 | OCR health | `GET {ocrBase}/health`, no cache | 3 s | HTTP 200, JSON `{ "ok": bool, "device": string?, "error": string? }`. `ok` is false while models load. |
 | OCR | `POST {ocrBase}/v1/ocr`, `Content-Type: image/jpeg`, body = the page JPEG (quality 0.9) | 20 s | HTTP 200, JSON `{ width:int, height:int, blocks:[{ box:[x0,y0,x1,y1], lines:[[[x,y],…],…], vertical:bool, font_size:number, text:string, confidence:number? }], ms:{string:int}? }` (pixel coordinates of the sent image). Reader spec for the layout use. |
 
-OCR base = `translationOCRURL` (default `http://192.168.50.10:11435`), validated the same way. `ServerOCR.Handles(source)` is `ServerTranslator.IsEnabled && source.StartsWith("ja")`.
+OCR base = `translationOCRURL` (default `http://192.168.50.250:11435`), validated the same way. `ServerOCR.Handles(source)` is `ServerTranslator.IsEnabled && source.StartsWith("ja")`.
 
 Translate request body:
 ```json
@@ -801,7 +801,7 @@ Other details:
 - **No API key or auth header is sent.**
 
 "Test Server" button:
-1. If `Current()` is null, show "Enter a valid URL, e.g. http://192.168.50.10:11434" and stop.
+1. If `Current()` is null, show "Enter a valid URL, e.g. http://192.168.50.250:11434" and stop.
 2. Set testing=true and clear the result. Translate the two lines `["おい、待てよ！", "先輩、明日も来てくれますか？"]` (no history).
    - OK → `"Translation OK in %.1f s: " + outputs joined with " / "`.
    - Error → `"Translation failed: <error text>"`.

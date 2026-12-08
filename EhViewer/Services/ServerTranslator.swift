@@ -28,7 +28,7 @@ nonisolated enum ServerTranslator {
         var isNetwork: Bool { if case .unreachable = self { return true }; return false }
     }
 
-    static let defaultURL = "http://192.168.50.10:11434"
+    static let defaultURL = "http://192.168.50.250:11434"
     static let defaultModel = "cortex-translate"
 
     /// Sakura's system prompt, verbatim from the model card (also built into the server alias).

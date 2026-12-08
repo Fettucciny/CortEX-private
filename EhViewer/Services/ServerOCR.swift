@@ -8,7 +8,7 @@ import UIKit
 /// blocks, manga-ocr reads them, vertical or horizontal, ignoring furigana). Japanese pages only.
 /// The page is sent as a JPEG; the reply is one block per bubble with its line boxes and text.
 nonisolated enum ServerOCR {
-    static let defaultURL = "http://192.168.50.10:11435"
+    static let defaultURL = "http://192.168.50.250:11435"
 
     /// Used with the home-server engine, for Japanese pages
     static func handles(source: String) -> Bool {
