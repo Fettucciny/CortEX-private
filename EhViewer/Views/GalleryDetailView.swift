@@ -993,7 +993,8 @@ struct GalleryDetailView: View {
                 }
                 running += 1
                 group.addTask {
-                    defer { SpriteCache.shared.fetchingSprites.remove(url) }
+                    // fetchingSprites is main-actor state: clear it there once this fetch ends (Xcode 27 rejects
+                    // the old `defer` here, which mutated it from the task group's nonisolated task)
                     do {
                         let data = try await EhClient.shared.fetchImageData(url: url, host: self.host)
                         // 専用キューでデコード（協調プール完全不使用 → UIスレッド影響ゼロ）
@@ -1010,6 +1011,7 @@ struct GalleryDetailView: View {
                     } catch {
                         // silent fail
                     }
+                    await MainActor.run { _ = SpriteCache.shared.fetchingSprites.remove(url) }
                 }
             }
         }
