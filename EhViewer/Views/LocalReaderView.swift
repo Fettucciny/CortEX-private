@@ -623,7 +623,7 @@ struct LocalReaderView: View {
                         return
                     }
                 }
-                let screenMid = UIScreen.main.bounds.height / 2
+                let screenMid = ScreenKind.windowBounds.height / 2
                 if let closest = positions.min(by: { abs($0.value - screenMid) < abs($1.value - screenMid) }) {
                     LogManager.shared.log("iPadScroll", "closest to center=\(Int(screenMid)): index=\(closest.key) midY=\(Int(closest.value))")
                     if currentIndex != closest.key {

@@ -34,16 +34,9 @@ struct WallpaperView: View {
     @State private var cachedTileH: CGFloat = 0
     @State private var cachedTotalH: CGFloat = 0
 
-    private var portraitSize: CGSize {
-        #if os(iOS)
-        let bounds = UIScreen.main.bounds
-        let w = min(bounds.width, bounds.height)
-        let h = max(bounds.width, bounds.height)
-        return CGSize(width: w, height: h)
-        #else
-        return CGSize(width: 400, height: 900)
-        #endif
-    }
+    /// The wall's real size, measured (not UIScreen.main and not forced to portrait: on the iPhone Duo's inner
+    /// screen, or any screen held sideways, that left part of the screen black). Rebuilt when it changes.
+    @State private var wallSize: CGSize = .zero
 
     struct WallTile: Identifiable {
         let id = UUID()
@@ -56,7 +49,7 @@ struct WallpaperView: View {
 
     var body: some View {
         let _ = displayLink.tick
-        let pSize = portraitSize
+        let pSize = wallSize
 
         ZStack {
             Color.black.ignoresSafeArea()
@@ -115,6 +108,13 @@ struct WallpaperView: View {
                 }
             }
         }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { wallSizeChanged(geo.size) }
+                    .onChange(of: geo.size) { _, size in wallSizeChanged(size) }
+            }
+        }
         .ignoresSafeArea()
         #if os(iOS)
         .persistentSystemOverlays(.hidden)
@@ -171,8 +171,16 @@ struct WallpaperView: View {
         readyIndex = 0
         lastBatchTailURLs = tailURLs
 
-        let pSize = portraitSize
-        buildAndStart(images: loaded, width: pSize.width, height: pSize.height)
+        buildAndStart(images: loaded, width: wallSize.width, height: wallSize.height)
+    }
+
+    /// Fold, unfold or rotation: lay the wall out again for the new size with the images at hand.
+    private func wallSizeChanged(_ size: CGSize) {
+        guard size != wallSize, size.width > 0, size.height > 0 else { return }
+        wallSize = size
+        if isReady, !readyImages.isEmpty {
+            rebuildTiles(images: readyImages, width: size.width, height: size.height)
+        }
     }
 
     private func buildAndStart(images: [PlatformImage], width: CGFloat, height: CGFloat) {
@@ -198,8 +206,8 @@ struct WallpaperView: View {
     // MARK: - タイル
 
     private func rebuildTiles(images: [PlatformImage], width: CGFloat, height: CGFloat) {
-        guard !images.isEmpty else { return }
-        let cols = 4
+        guard !images.isEmpty, width > 0, height > 0 else { return }  // laid out once the size is known
+        let cols = ScreenKind.wallColumns(for: CGSize(width: width, height: height))
         let tileW = width / CGFloat(cols)
         let tileH = tileW * tileRatio
         let rows = max(24, Int(ceil(height * 8 / tileH)))

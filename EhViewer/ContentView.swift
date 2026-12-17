@@ -395,11 +395,9 @@ struct ContentView: View {
 
     private var lockBackground: some View {
         let _ = lockDisplayLink.tick
-        #if os(iOS)
-        let screenH = UIScreen.main.bounds.height + 60
-        #else
-        let screenH: CGFloat = 900
-        #endif
+        // the wall's real size (not UIScreen.main: on the iPhone Duo that can be the other screen, and it goes
+        // stale when the phone folds, unfolds or turns)
+        let screenH = lockWallSize.height + 60
 
         return ZStack {
             Color.black
@@ -415,7 +413,23 @@ struct ContentView: View {
                 }
             }
         }
+        .background {
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { lockWallSizeChanged(geo.size) }
+                    .onChange(of: geo.size) { _, size in lockWallSizeChanged(size) }
+            }
+        }
     }
+
+    private func lockWallSizeChanged(_ size: CGSize) {
+        guard size != lockWallSize, size.width > 0, size.height > 0 else { return }
+        lockWallSize = size
+        buildLockTiles()
+    }
+
+    /// The lock screen's cover wall size, measured (see lockBackground)
+    @State private var lockWallSize: CGSize = .zero
 
     private func buildLockTiles() {
         // nhentai favorites first; top up with E-Hentai favorites only if there aren't enough cached nh covers.
@@ -436,14 +450,11 @@ struct ContentView: View {
         }
         guard !images.isEmpty else { return }
 
-        #if os(iOS)
-        let w = UIScreen.main.bounds.width
-        let h = UIScreen.main.bounds.height
-        #else
-        let w: CGFloat = 400; let h: CGFloat = 900
-        #endif
+        // built for the wall's measured size; rebuilt when it changes (fold, unfold, rotation)
+        let w = lockWallSize.width, h = lockWallSize.height
+        guard w > 0, h > 0 else { return }
 
-        let cols = 4
+        let cols = ScreenKind.wallColumns(for: lockWallSize)
         let tileW = w / CGFloat(cols)
         let tileH = tileW * 1.4
         let rows = max(12, Int(ceil(h * 3 / tileH)))

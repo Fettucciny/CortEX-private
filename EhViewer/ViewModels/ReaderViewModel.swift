@@ -473,7 +473,7 @@ class ReaderViewModel: ObservableObject {
 
     static var displayWidth: CGFloat {
         #if os(iOS)
-        UIScreen.main.bounds.width * UIScreen.main.scale
+        ScreenKind.windowBounds.width * UIScreen.main.scale
         #else
         1200
         #endif
