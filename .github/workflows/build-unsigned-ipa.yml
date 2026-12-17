@@ -42,7 +42,8 @@ jobs:
 
       - name: Select newest Xcode
         run: |
-          XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          # released Xcodes only: a beta or release candidate on the image may lack the Metal toolchain
+          XCODE=$(ls -d /Applications/Xcode*.app | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1)
           echo "Using $XCODE"
           sudo xcode-select -s "$XCODE/Contents/Developer"
           xcodebuild -version
