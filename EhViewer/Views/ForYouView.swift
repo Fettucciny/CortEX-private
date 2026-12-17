@@ -4,6 +4,14 @@ import Combine
 @MainActor
 final class ForYouViewModel: ObservableObject {
     @Published var items: [NhentaiClient.NhGallery] = []
+    /// full-color works for the row at the top
+    @Published var colorItems: [NhentaiClient.NhGallery] = []
+    /// the grid's column count, set by the view: picks are four full rows of it
+    var columns = 3
+
+    /// The most columns any screen shows (the iPhone Duo's inner screen held sideways), so the full-color row
+    /// stays full after a fold or turn.
+    static let maxColumns = 7
     @Published var seedTags: [String] = []
     @Published var language: String?
     @Published var isLoading = false
@@ -41,11 +49,15 @@ final class ForYouViewModel: ObservableObject {
         defer { isLoading = false }
         let recent = Set(recentHistory.flatMap { $0 })
         do {
-            let result = try await ForYouRecommender.recommend(recentlyShown: recent)
+            let result = try await ForYouRecommender.recommend(
+                recentlyShown: recent,
+                count: max(ForYouRecommender.count, columns * 4),
+                colorCount: Self.maxColumns)
             items = result.galleries
+            colorItems = result.colorGalleries
             seedTags = result.seedTags
             language = result.language
-            recentHistory.append(result.galleries.map(\.id))
+            recentHistory.append((result.galleries + result.colorGalleries).map(\.id))
             if recentHistory.count > 4 { recentHistory.removeFirst() }
             if result.galleries.isEmpty {
                 errorMessage = "Nothing matched this time. Pull down to try other tags."
@@ -59,8 +71,8 @@ final class ForYouViewModel: ObservableObject {
     }
 }
 
-/// "For You" tab: 6 nhentai works (3 × 2) picked from favorites' tags and recent searches.
-/// Pull down for a new set.
+/// "For You" tab: a row of full-color works, then four rows of nhentai works picked from favorites' tags and
+/// recent searches. Pull down for a new set.
 struct ForYouView: View {
     @StateObject private var viewModel = ForYouViewModel()
     @StateObject private var navPathBox = NavigationPathBox()
@@ -68,8 +80,9 @@ struct ForYouView: View {
 
     @Environment(\.windowSize) private var windowSize
     // iPhone Duo: more columns on the inner screen (GalleryGridColumns.phoneColumnCount)
+    private var columnCount: Int { GalleryGridColumns.phoneColumnCount(windowSize: windowSize) }
     private var columns: [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 10), count: GalleryGridColumns.phoneColumnCount(windowSize: windowSize))
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: columnCount)
     }
 
     var body: some View {
@@ -87,7 +100,7 @@ struct ForYouView: View {
 
                     if viewModel.items.isEmpty && viewModel.isLoading {
                         LazyVGrid(columns: columns, spacing: 14) {
-                            ForEach(0..<ForYouRecommender.count, id: \.self) { _ in
+                            ForEach(0..<(columnCount * 5), id: \.self) { _ in
                                 placeholderTile
                             }
                         }
@@ -99,6 +112,21 @@ struct ForYouView: View {
                         }
                         .padding(.top, 40)
                     } else {
+                        if !viewModel.colorItems.isEmpty {
+                            // at least one full row of full-color work (user's request 2026-12-17)
+                            sectionHeader("Full color", systemImage: "paintpalette")
+                            LazyVGrid(columns: columns, spacing: 14) {
+                                ForEach(viewModel.colorItems.prefix(columnCount), id: \.id) { gallery in
+                                    Button {
+                                        navPathBox.path.append(gallery)
+                                    } label: {
+                                        tile(gallery)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            sectionHeader("More for you", systemImage: "sparkles")
+                        }
                         LazyVGrid(columns: columns, spacing: 14) {
                             ForEach(viewModel.items, id: \.id) { gallery in
                                 Button {
@@ -120,7 +148,6 @@ struct ForYouView: View {
                 .padding(.vertical, 10)
             }
             .refreshable { await viewModel.refresh() }
-            // a 3 x 2 grid usually fits on screen; still allow pull-to-refresh
             .scrollBounceBehavior(.always)
             .navigationTitle("For You")
             #if os(iOS)
@@ -142,7 +169,11 @@ struct ForYouView: View {
             .navigationDestination(for: NhentaiClient.NhGallery.self) { nh in
                 NhentaiDetailView(gallery: nh)
             }
-            .task { await viewModel.loadIfNeeded() }
+            .task {
+                viewModel.columns = columnCount
+                await viewModel.loadIfNeeded()
+            }
+            .onChange(of: columnCount) { _, n in viewModel.columns = n }
         }
         .environment(\.navPathBox, navPathBox)
     }
@@ -166,6 +197,13 @@ struct ForYouView: View {
                 }
             }
         }
+    }
+
+    private func sectionHeader(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 2)
     }
 
     private func chip(_ text: String, systemImage: String) -> some View {

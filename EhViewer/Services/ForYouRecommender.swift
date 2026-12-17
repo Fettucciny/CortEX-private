@@ -9,7 +9,9 @@ import Foundation
 ///     `-tag:` tokens become exclusions
 ///
 /// Each refresh samples a few seed tags by weight, runs 2–3 popular-sorted searches with the
-/// preferred language, drops favorites / AI works / recently shown items and returns 6 picks.
+/// preferred language, drops favorites / AI works / recently shown items and returns `count` picks
+/// (four rows of the grid), plus a row of full-color works from their own search (2026-12-17: the user asked
+/// for more picks and at least one row of full-color work).
 nonisolated enum ForYouRecommender {
 
     struct Profile: Sendable {
@@ -31,11 +33,17 @@ nonisolated enum ForYouRecommender {
 
     struct Result: Sendable {
         let galleries: [NhentaiClient.NhGallery]
+        /// full-color works for the row at the top (not repeated in `galleries`)
+        let colorGalleries: [NhentaiClient.NhGallery]
         let seedTags: [String]
         let language: String?
     }
 
-    static let count = 6
+    /// default number of picks: four rows of three
+    static let count = 12
+
+    /// nhentai's tag for full-color works
+    static let fullColorTag = "full color"
 
     /// Languages that are markers, not reading languages
     private static let ignoredLanguages: Set<String> = ["translated", "rewrite", "speechless", "text cleaned"]
@@ -191,7 +199,9 @@ nonisolated enum ForYouRecommender {
     // MARK: - Recommendations
 
     /// - Parameter recentlyShown: ids shown in previous refreshes (avoided when possible)
-    static func recommend(recentlyShown: Set<Int>) async throws -> Result {
+    ///   - count: picks for the main grid
+    ///   - colorCount: full-color picks for the row at the top
+    static func recommend(recentlyShown: Set<Int>, count: Int = ForYouRecommender.count, colorCount: Int = 3) async throws -> Result {
         await NhBlacklist.refreshIfNeeded()
         await ExcludedTags.resolveNhentaiIDs()
         let profile = await buildProfile()
@@ -241,9 +251,41 @@ nonisolated enum ForYouRecommender {
             if i >= 1 && total >= count * 2 { break }
         }
 
+        // Full-color row: popular full-color works with a seed tag, then any full-color works in the language
+        var colorPicks: [NhentaiClient.NhGallery] = []
+        var colorQueries: [[String]] = []
+        if let s = seeds.first { colorQueries.append([s, fullColorTag]) }
+        colorQueries.append([fullColorTag])
+        for tags in colorQueries where colorPicks.count < colorCount {
+            try Task.checkCancellation()
+            let query = q(tags)
+            let sort = ["popular-week", "popular-month", "popular"].randomElement()!
+            var page = Int.random(in: 1...3)
+            var items: [NhentaiClient.NhGallery]
+            do {
+                items = try await runSearch(query, sort: sort, page: page)
+                if items.isEmpty && page > 1 {
+                    page = 1
+                    items = try await runSearch(query, sort: sort, page: page)
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // the full-color row is extra: a failed search leaves it shorter, not the whole page empty
+                LogManager.shared.log("ForYou", "color '\(query)' failed: \(error.localizedDescription)")
+                continue
+            }
+            let taken = Set(colorPicks.map(\.id))
+            let fresh = AIContentFilter.filtered(items).filter { !exclude.contains($0.id) && !taken.contains($0.id) }
+            let unseen = fresh.filter { !recentlyShown.contains($0.id) }
+            colorPicks += (unseen.count >= colorCount ? unseen : fresh).shuffled().prefix(colorCount - colorPicks.count)
+            LogManager.shared.log("ForYou", "color '\(query)' sort=\(sort) page=\(page): \(items.count) → \(fresh.count) usable")
+        }
+        let colorIDs = Set(colorPicks.map(\.id))
+
         // Round-robin across buckets so one seed doesn't fill the grid
         var picked: [NhentaiClient.NhGallery] = []
-        var seen = Set<Int>()
+        var seen = colorIDs
         var idx = 0
         while picked.count < count && buckets.contains(where: { idx < $0.count }) {
             for b in buckets where idx < b.count && picked.count < count {
@@ -251,7 +293,7 @@ nonisolated enum ForYouRecommender {
             }
             idx += 1
         }
-        return Result(galleries: picked, seedTags: seeds, language: language)
+        return Result(galleries: picked, colorGalleries: colorPicks, seedTags: seeds, language: language)
     }
 
     private static func runSearch(_ query: String, sort: String, page: Int) async throws -> [NhentaiClient.NhGallery] {
