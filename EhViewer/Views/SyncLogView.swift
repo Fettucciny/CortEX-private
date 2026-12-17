@@ -25,7 +25,7 @@ struct SyncLogView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button { dismiss() } label: { Label("Close", systemImage: "xmark") }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -37,14 +37,16 @@ struct SyncLogView: View {
                         Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                 }
-                ToolbarItem(placement: .bottomBar) {
-                    HStack {
-                        Button("Refresh") { text = SyncDiagnostics.snapshot(); copied = false }
-                        Spacer()
-                        Button("Clear", role: .destructive) {
-                            SyncDiagnostics.clear()
-                            text = SyncDiagnostics.snapshot()
-                        }
+                ToolbarItemGroup(placement: .bottomBar) {
+                    Button { text = SyncDiagnostics.snapshot(); copied = false } label: {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
+                    Spacer()
+                    Button(role: .destructive) {
+                        SyncDiagnostics.clear()
+                        text = SyncDiagnostics.snapshot()
+                    } label: {
+                        Label("Clear", systemImage: "trash")
                     }
                 }
             }

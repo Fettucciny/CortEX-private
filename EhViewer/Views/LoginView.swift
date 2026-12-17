@@ -109,15 +109,17 @@ struct LoginView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
+                    Button {
                         dismiss()
+                    } label: {
+                        Label("Cancel", systemImage: "xmark")
                     }
                 }
                 ToolbarItem(placement: .automatic) {
                     Button {
                         showHelp = true
                     } label: {
-                        Image(systemName: "info.circle")
+                        Label("Help", systemImage: "info.circle")
                     }
                 }
             }
@@ -253,7 +255,7 @@ struct LoginHelpView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("OK") { dismiss() }
+                    Button { dismiss() } label: { Label("OK", systemImage: "checkmark") }
                 }
             }
         }

@@ -1505,13 +1505,13 @@ struct CharacterCensusView: View {
                         if !ages.isEmpty {
                             if let url = ageExportURL {
                                 ShareLink(item: url) {
-                                    Image(systemName: "square.and.arrow.up")
+                                    Label("Export", systemImage: "square.and.arrow.up")
                                 }
                             } else {
                                 Button {
                                     ageExportURL = exportAges()
                                 } label: {
-                                    Image(systemName: "square.and.arrow.up")
+                                    Label("Export", systemImage: "square.and.arrow.up")
                                 }
                             }
                         }
@@ -1519,12 +1519,14 @@ struct CharacterCensusView: View {
                         Button {
                             showAgeImport = true
                         } label: {
-                            Image(systemName: "square.and.arrow.down")
+                            Label("Import", systemImage: "square.and.arrow.down")
                         }
                         // リセット
                         if !ages.isEmpty {
-                            Button("Reset") { showResetConfirm = true }
-                                .foregroundStyle(.red)
+                            Button(role: .destructive) { showResetConfirm = true } label: {
+                                Label("Reset", systemImage: "arrow.counterclockwise")
+                            }
+                            .foregroundStyle(.red)
                         }
                     }
                 }
@@ -1646,7 +1648,7 @@ struct CharacterWorksView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button { dismiss() } label: { Label("Close", systemImage: "xmark") }
                 }
             }
             .sheet(item: $selectedEhGallery) { gallery in
@@ -1657,7 +1659,7 @@ struct CharacterWorksView: View {
                         }
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Close") { selectedEhGallery = nil }
+                                Button { selectedEhGallery = nil } label: { Label("Close", systemImage: "xmark") }
                             }
                         }
                 }

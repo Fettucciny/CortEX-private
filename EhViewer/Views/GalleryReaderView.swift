@@ -210,7 +210,7 @@ struct GalleryReaderView: View {
                     if effectiveDirection == 1 && readingOrder == 1 {
                         TipView(RTLSliderTip(), arrowEdge: .bottom)
                     }
-                    if UIDevice.current.userInterfaceIdiom == .pad && effectiveDirection == 1 {
+                    if ScreenKind.isLargeScreen && effectiveDirection == 1 {
                         TipView(SpreadModeTip(), arrowEdge: .bottom)
                     }
                     if autoSaveOnRead {

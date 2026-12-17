@@ -57,7 +57,7 @@ struct WishlistView: View {
                         Button { manualTitle = ""; showManualAdd = true } label: {
                             Label("Add manually", systemImage: "plus")
                         }
-                    } label: { Image(systemName: "plus") }
+                    } label: { Label("Add", systemImage: "plus") }
                 }
             }
             .sheet(isPresented: $showScanner) { BarcodeScannerSheet() }
@@ -180,7 +180,7 @@ struct BarcodeScannerSheet: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button { dismiss() } label: { Label("Close", systemImage: "xmark") }
                 }
             }
         }

@@ -268,10 +268,10 @@ struct AdvancedSearchView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { close() }
+                    Button { close() } label: { Label("Cancel", systemImage: "xmark") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Search") { applyAndDismiss() }
+                    Button { applyAndDismiss() } label: { Label("Search", systemImage: "magnifyingglass") }
                         .bold()
                 }
             }

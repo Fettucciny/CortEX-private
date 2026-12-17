@@ -206,7 +206,7 @@ struct DetailSheetNavStack<Content: View>: View {
                 }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close", action: dismiss)
+                        Button(action: dismiss) { Label("Close", systemImage: "xmark") }
                     }
                 }
         }

@@ -21,6 +21,7 @@ struct NhentaiScrollList: View {
     var onScrollDown: (() -> Void)?
     var onScrollUp: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.windowSize) private var windowSize
     @AppStorage(UDKey.galleryListLayout) private var galleryListLayout: String = "grid"
 
     private var isIPadGrid: Bool {
@@ -40,7 +41,7 @@ struct NhentaiScrollList: View {
         return GalleryGridColumns.macColumns()
         #elseif canImport(UIKit)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            return GalleryGridColumns.iPhoneColumns()
+            return GalleryGridColumns.iPhoneColumns(windowSize: windowSize)
         }
         return GalleryGridColumns.iPadColumns(horizontalSizeClass: hSizeClass)
         #else

@@ -127,14 +127,14 @@ struct LogViewerView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                    Button { dismiss() } label: { Label("Done", systemImage: "checkmark") }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Clear") { logManager.clear() }
+                    Button { logManager.clear() } label: { Label("Clear", systemImage: "trash") }
                 }
                 ToolbarItem(placement: .automatic) {
                     ShareLink(item: logManager.allText()) {
-                        Image(systemName: "square.and.arrow.up")
+                        Label("Share", systemImage: "square.and.arrow.up")
                     }
                 }
                 #if canImport(UIKit)
@@ -143,14 +143,14 @@ struct LogViewerView: View {
                         UIPasteboard.general.string = logManager.allText()
                         UINotificationFeedbackGenerator().notificationOccurred(.success)
                     } label: {
-                        Image(systemName: "doc.on.doc")
+                        Label("Copy", systemImage: "doc.on.doc")
                     }
                 }
                 ToolbarItem(placement: .automatic) {
                     Button {
                         saveLogToDocuments()
                     } label: {
-                        Image(systemName: "folder.badge.plus")
+                        Label("Save to Files", systemImage: "folder.badge.plus")
                     }
                 }
                 #endif

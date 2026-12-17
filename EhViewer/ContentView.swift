@@ -304,38 +304,56 @@ struct ContentView: View {
             LoginView(authVM: authVM)
         }
         #else
+        // iPhone Duo (docs/DESIGN-IPHONE-DUO.md): one standard TabView on every screen. On the Duo's inner screen
+        // the system moves these tabs (and every toolbar item) into the bar on the right edge by itself.
         TabView(selection: $selectedTab) {
-            GalleryListView(authVM: authVM)
-                .tabItem { Label("Gallery", systemImage: "photo.on.rectangle.angled") }
-                .tag(0)
-            FavoritesView(authVM: authVM)
-                .tabItem { Label("Favorites", systemImage: "heart.fill") }
-                .tag(1)
-            ForYouView()
-                .tabItem { Label("For You", systemImage: "sparkles") }
-                .tag(2)
-            DownloadsView()
-                .tabItem { Label("Library", systemImage: "books.vertical.fill") }
-                .badge(downloadManager.activeDownloadCount)
-                .tag(3)
-            HistoryView()
-                .tabItem { Label("History", systemImage: "clock.arrow.circlepath") }
-                .tag(4)
-            CharacterManagementTab()
-                .tabItem { Label("Favorite Character Management", systemImage: "person.2.fill") }
-                .tag(5)
-            SettingsView(authVM: authVM)
-                .tabItem { Label("Settings", systemImage: "gearshape.fill") }
-                .tag(6)
-            WishlistView()
-                .tabItem { Label("Wishlist", systemImage: "bookmark.fill") }
-                .tag(7)
+            Tab("Gallery", systemImage: "photo.on.rectangle.angled", value: 0) {
+                GalleryListView(authVM: authVM)
+            }
+            Tab("Favorites", systemImage: "heart.fill", value: 1) {
+                FavoritesView(authVM: authVM)
+            }
+            Tab("For You", systemImage: "sparkles", value: 2) {
+                ForYouView()
+            }
+            Tab("Library", systemImage: "books.vertical.fill", value: 3) {
+                DownloadsView()
+            }
+            .badge(downloadManager.activeDownloadCount)
+            Tab("History", systemImage: "clock.arrow.circlepath", value: 4) {
+                HistoryView()
+            }
+            Tab("Favorite Character Management", systemImage: "person.2.fill", value: 5) {
+                CharacterManagementTab()
+            }
+            Tab("Settings", systemImage: "gearshape.fill", value: 6) {
+                SettingsView(authVM: authVM)
+            }
+            Tab("Wishlist", systemImage: "bookmark.fill", value: 7) {
+                WishlistView()
+            }
+        }
+        .unfoldEffect(trigger: unfoldCount, enabled: !reduceMotion)
+        .measuresWindowSize($windowSize)
+        .onChange(of: ScreenKind.of(windowSize)) { old, new in
+            // only a real change from the outer to the inner screen counts (not the first measurement at launch)
+            if old == .phone && new == .foldInner && windowSizeSettled { unfoldCount += 1 }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            windowSizeSettled = true
         }
         .sheet(isPresented: $authVM.showingLogin) {
             LoginView(authVM: authVM)
         }
         #endif
     }
+
+    // iPhone Duo: the window's size and the unfold animation (see ScreenLayout.swift)
+    @State private var windowSize: CGSize = .zero
+    @State private var windowSizeSettled = false
+    @State private var unfoldCount = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // MARK: - ロック画面
 

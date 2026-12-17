@@ -100,7 +100,7 @@ struct NhVersionResultsView: View {
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
+                    Button { dismiss() } label: { Label("Close", systemImage: "xmark") }
                 }
             }
             .navigationDestination(for: NhentaiClient.NhGallery.self) { g in

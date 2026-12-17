@@ -66,7 +66,11 @@ struct ForYouView: View {
     @StateObject private var navPathBox = NavigationPathBox()
     @ObservedObject private var rateLimit = NhRateLimitStatus.shared
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+    @Environment(\.windowSize) private var windowSize
+    // iPhone Duo: more columns on the inner screen (GalleryGridColumns.phoneColumnCount)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: GalleryGridColumns.phoneColumnCount(windowSize: windowSize))
+    }
 
     var body: some View {
         NavigationStack(path: $navPathBox.path) {
@@ -130,9 +134,8 @@ struct ForYouView: View {
                         Button {
                             Task { await viewModel.refresh() }
                         } label: {
-                            Image(systemName: "arrow.clockwise")
+                            Label("Refresh", systemImage: "arrow.clockwise")
                         }
-                        .accessibilityLabel("Refresh")
                     }
                 }
             }

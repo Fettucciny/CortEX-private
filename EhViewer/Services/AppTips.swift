@@ -64,8 +64,8 @@ struct HorizontalReaderTip: Tip {
 // MARK: - 見開きTip
 
 struct SpreadModeTip: Tip {
-    var title: Text { Text("iPad Spread Mode") }
-    var message: Text? { Text("Rotate iPad to landscape for 2-page spread. Double tap to zoom") }
+    var title: Text { Text("Spread Mode") }
+    var message: Text? { Text("Turn the screen sideways for a 2-page spread. Double tap to zoom") }
     var image: Image? { Image(systemName: "book.pages") }
 }
 

@@ -22,11 +22,11 @@ struct NhentaiDetailView: View {
         self._isFavorited = State(initialValue: NhentaiFavoritesCache.shared.contains(id: gallery.id))
     }
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 4),
-        GridItem(.flexible(), spacing: 4),
-        GridItem(.flexible(), spacing: 4),
-    ]
+    @Environment(\.windowSize) private var windowSize
+    // iPhone Duo: more page thumbnails per row on the inner screen (GalleryGridColumns.phoneColumnCount)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 4), count: GalleryGridColumns.phoneColumnCount(windowSize: windowSize))
+    }
 
     var body: some View {
         ScrollView {
@@ -767,7 +767,7 @@ struct NhTagSearchResultView: View {
                 Button {
                     showFilter = true
                 } label: {
-                    Image(systemName: selectedLanguages.isEmpty
+                    Label("Filter", systemImage: selectedLanguages.isEmpty
                           ? "line.3.horizontal.decrease.circle"
                           : "line.3.horizontal.decrease.circle.fill")
                 }
@@ -810,14 +810,16 @@ struct NhTagSearchResultView: View {
                 #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Apply") {
+                        Button {
                             showFilter = false
                             galleries = []
                             Task { await loadFirst() }
+                        } label: {
+                            Label("Apply", systemImage: "checkmark")
                         }
                     }
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { showFilter = false }
+                        Button { showFilter = false } label: { Label("Close", systemImage: "xmark") }
                     }
                 }
             }

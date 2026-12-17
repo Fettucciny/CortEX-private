@@ -82,14 +82,14 @@ struct EhExHentaiLoginView: View {
                     Button {
                         dismiss()
                     } label: {
-                        Image(systemName: "xmark")
+                        Label("Close", systemImage: "xmark")
                     }
                 }
                 ToolbarItem(placement: .navigation) {
                     Button {
                         webViewHolder.webView?.goBack()
                     } label: {
-                        Image(systemName: "chevron.backward")
+                        Label("Back", systemImage: "chevron.backward")
                     }
                     .disabled(!canGoBack)
                 }
@@ -97,7 +97,7 @@ struct EhExHentaiLoginView: View {
                     Button {
                         webViewHolder.webView?.goForward()
                     } label: {
-                        Image(systemName: "chevron.forward")
+                        Label("Forward", systemImage: "chevron.forward")
                     }
                     .disabled(!canGoForward)
                 }
@@ -109,7 +109,7 @@ struct EhExHentaiLoginView: View {
                             Label("Clear e-hentai / exhentai cookies", systemImage: "trash")
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Label("More", systemImage: "ellipsis.circle")
                     }
                 }
             }

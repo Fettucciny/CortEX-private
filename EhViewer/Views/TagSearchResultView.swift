@@ -69,7 +69,7 @@ struct TagSearchResultView: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { showFilter = true } label: {
                     // nh 側と統一 (逆輸入): 未選択=線アイコン / フィルタ有効時=塗り。
-                    Image(systemName: (minRating >= 2 || !selectedLanguages.isEmpty)
+                    Label("Filter", systemImage: (minRating >= 2 || !selectedLanguages.isEmpty)
                           ? "line.3.horizontal.decrease.circle.fill"
                           : "line.3.horizontal.decrease.circle")
                 }
@@ -121,10 +121,10 @@ struct TagSearchResultView: View {
                 #endif
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Apply") { applyFilter(); showFilter = false }
+                        Button { applyFilter(); showFilter = false } label: { Label("Apply", systemImage: "checkmark") }
                     }
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { showFilter = false }
+                        Button { showFilter = false } label: { Label("Close", systemImage: "xmark") }
                     }
                 }
             }

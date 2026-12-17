@@ -16,6 +16,7 @@ private struct ReaderLaunch: Identifiable {
 }
 
 struct DownloadsView: View {
+    @Environment(\.windowSize) private var windowSize
     @ObservedObject private var manager = DownloadManager.shared
     /// Phase E1 (2026-04-26): 外部参照フォルダ配下の作品リスト (Mac Catalyst のみ表示)。
     @ObservedObject private var externalFolders = ExternalFolderManager.shared
@@ -449,14 +450,14 @@ struct DownloadsView: View {
                     Button {
                         libraryListLayout = isLibraryGrid ? "list" : "grid"
                     } label: {
-                        Image(systemName: isLibraryGrid ? "list.bullet" : "square.grid.2x2")
+                        Label(isLibraryGrid ? "List" : "Grid", systemImage: isLibraryGrid ? "list.bullet" : "square.grid.2x2")
                     }
                 }
                 ToolbarItem(placement: .automatic) {
                     Button {
                         showImportPicker = true
                     } label: {
-                        Image(systemName: "square.and.arrow.down")
+                        Label("Import", systemImage: "square.and.arrow.down")
                     }
                 }
             }
@@ -1050,21 +1051,17 @@ struct DownloadsView: View {
         Button {
             hiddenTransferGid = nil  // 再表示
         } label: {
-            HStack(spacing: 6) {
+            // iPhone Duo rule 1: a titled Label, so it can move into the inner screen's bar (icon only there and
+            // in the toolbar; the title is for the overflow menu and VoiceOver).
+            Label {
+                Text("Transferring \(Int(ratio * 100))%")
+            } icon: {
                 ProgressView(value: ratio)
                     .progressViewStyle(.circular)
                     .controlSize(.small)
                     .tint(.orange)
-                Text("Transferring \(Int(ratio * 100))%")
-                    .font(.caption2.bold())
-                    .foregroundStyle(.orange)
-                    .monospacedDigit()
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.orange.opacity(0.12), in: Capsule())
         }
-        .buttonStyle(.plain)
     }
 
     // MARK: - グリッド表示 (田中要望 2026-05-01)
@@ -1075,7 +1072,7 @@ struct DownloadsView: View {
         return GalleryGridColumns.macColumns()
         #elseif canImport(UIKit)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            return GalleryGridColumns.iPhoneColumns()
+            return GalleryGridColumns.iPhoneColumns(windowSize: windowSize)
         }
         return GalleryGridColumns.iPadColumns(horizontalSizeClass: nil)
         #else

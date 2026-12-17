@@ -47,11 +47,11 @@ struct GalleryDetailView: View {
     /// 大規模 DL 警告ダイアログ (70 画面 = 1400p 以上)
     @State private var showLargeDLWarning = false
 
-    private let columns = [
-        GridItem(.flexible(), spacing: 4),
-        GridItem(.flexible(), spacing: 4),
-        GridItem(.flexible(), spacing: 4),
-    ]
+    @Environment(\.windowSize) private var windowSize
+    // iPhone Duo: more page thumbnails per row on the inner screen (GalleryGridColumns.phoneColumnCount)
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 4), count: GalleryGridColumns.phoneColumnCount(windowSize: windowSize))
+    }
 
     var body: some View {
         ScrollView {
@@ -279,7 +279,8 @@ struct GalleryDetailView: View {
                     Button {
                         Task { await toggleFavorite(detail) }
                     } label: {
-                        Image(systemName: detail.isFavorited ? "heart.fill" : "heart")
+                        Label(detail.isFavorited ? "Remove from Favorites" : "Add to Favorites",
+                              systemImage: detail.isFavorited ? "heart.fill" : "heart")
                             .foregroundStyle(detail.isFavorited ? .red : .primary)
                     }
                 }
@@ -1231,13 +1232,13 @@ struct InAppBrowserView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Close") { dismiss() }
+                        Button { dismiss() } label: { Label("Close", systemImage: "xmark") }
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button {
                             UIApplication.shared.open(url)
                         } label: {
-                            Image(systemName: "safari")
+                            Label("Open in Safari", systemImage: "safari")
                         }
                     }
                 }

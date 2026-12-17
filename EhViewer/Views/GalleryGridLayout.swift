@@ -18,8 +18,18 @@ enum GalleryGridColumns {
     }
 
     /// iPhone: 固定 3 列 (Amazon Prime Video iOS と同じ感覚)。田中確定 2026-04-27。
-    static func iPhoneColumns() -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+    /// iPhone Duo (docs/DESIGN-IPHONE-DUO.md, 2026-12-16): on the Duo's inner screen, more columns of the same size
+    /// instead of three huge covers (5 upright, 7 sideways). Flat iPhones and the outer screen keep 3.
+    static func iPhoneColumns(windowSize: CGSize = .zero) -> [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 10), count: phoneColumnCount(windowSize: windowSize))
+    }
+
+    /// 3 on flat iPhones and the Duo's outer screen; on the inner screen as many as keep each cell about as wide
+    /// as on an iPhone (`base` columns per ~393 pt).
+    static func phoneColumnCount(windowSize: CGSize, base: Int = 3) -> Int {
+        guard ScreenKind.of(windowSize) == .foldInner else { return base }
+        let cell = 393 / CGFloat(base)
+        return max(base + 1, Int(windowSize.width / cell))
     }
 
     /// Mac Catalyst: ウィンドウ幅に応じて自動で列数調整 (最小 180pt)。

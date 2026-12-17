@@ -251,7 +251,7 @@ struct LocalReaderView: View {
                     if isHorizontal && readingOrder == 1 {
                         TipView(RTLSliderTip(), arrowEdge: .bottom)
                     }
-                    if UIDevice.current.userInterfaceIdiom == .pad && isHorizontal {
+                    if ScreenKind.isLargeScreen && isHorizontal {
                         TipView(SpreadModeTip(), arrowEdge: .bottom)
                     }
                 }

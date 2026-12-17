@@ -33,7 +33,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Xcode 27.1 or later: on the iPhone Duo's inner screen the 27.1 SDK moves the tabs and toolbar items into the
+    # bar on the right edge (docs/DESIGN-IPHONE-DUO.md). macos-26 only has Xcode 26.
+    runs-on: xcode-27   # GitHub image with Xcode 27 (as in MailHub)
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

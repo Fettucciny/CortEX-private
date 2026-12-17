@@ -78,13 +78,11 @@ struct PagedReaderView: UIViewControllerRepresentable {
 
     // MARK: - 見開き判定
 
-    /// iPad横画面で見開きモードかどうか
+    /// 見開きモードかどうか: iPad または iPhone Duo の内側画面 (2026-12-16) で、横長のとき。
+    /// The Duo's inner screen counts by the window's size (ScreenKind), never by the model or idiom.
     static var isSpreadMode: Bool {
-        guard UIDevice.current.userInterfaceIdiom == .pad else { return false }
-        let scene = UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .first
-        guard let size = scene?.windows.first?.bounds.size else { return false }
+        guard ScreenKind.isLargeScreen else { return false }
+        let size = ScreenKind.currentWindowSize
         return size.width > size.height
     }
 

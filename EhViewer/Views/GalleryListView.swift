@@ -151,7 +151,7 @@ struct GalleryListView: View {
                         Button {
                             authVM.showingLogin = true
                         } label: {
-                            Image(systemName: "person.crop.circle")
+                            Label("Log In", systemImage: "person.crop.circle")
                         }
                     }
                 }
@@ -159,7 +159,8 @@ struct GalleryListView: View {
                     Button {
                         galleryListLayout = (galleryListLayout == "grid") ? "list" : "grid"
                     } label: {
-                        Image(systemName: galleryListLayout == "grid" ? "list.bullet" : "square.grid.2x2")
+                        Label(galleryListLayout == "grid" ? "List" : "Grid",
+                              systemImage: galleryListLayout == "grid" ? "list.bullet" : "square.grid.2x2")
                     }
                 }
                 #if !targetEnvironment(macCatalyst)
@@ -168,7 +169,7 @@ struct GalleryListView: View {
                     Button {
                         showAdvancedSearch = true
                     } label: {
-                        Image(systemName: "magnifyingglass")
+                        Label("Search", systemImage: "magnifyingglass")
                     }
                 }
                 #endif
@@ -520,6 +521,7 @@ struct GalleryScrollList: View {
     var onScrollDown: (() -> Void)?
     var onScrollUp: (() -> Void)?
     @Environment(\.horizontalSizeClass) private var hSizeClass
+    @Environment(\.windowSize) private var windowSize
     @AppStorage(UDKey.galleryListLayout) private var galleryListLayout: String = "grid"
 
     /// Phase G-A iPad-only パイロット (2026-04-26): iPad のみ Grid、Mac/iPhone は既存 List。
@@ -540,7 +542,7 @@ struct GalleryScrollList: View {
         return GalleryGridColumns.macColumns()
         #elseif canImport(UIKit)
         if UIDevice.current.userInterfaceIdiom == .phone {
-            return GalleryGridColumns.iPhoneColumns()
+            return GalleryGridColumns.iPhoneColumns(windowSize: windowSize)
         }
         return GalleryGridColumns.iPadColumns(horizontalSizeClass: hSizeClass)
         #else

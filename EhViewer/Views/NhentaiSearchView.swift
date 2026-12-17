@@ -224,10 +224,10 @@ struct NhentaiSearchView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { onClose() }
+                    Button { onClose() } label: { Label("Cancel", systemImage: "xmark") }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Search") { apply() }
+                    Button { apply() } label: { Label("Search", systemImage: "magnifyingglass") }
                         .bold()
                 }
             }
