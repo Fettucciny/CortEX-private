@@ -125,7 +125,12 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSettingsTab)) { _ in
+            #if targetEnvironment(macCatalyst)
             withAnimation { selectedTab = 6 }
+            #else
+            morePage = .settings
+            withAnimation { selectedTab = Self.moreTab }
+            #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToDownloadsTab)) { _ in
             withAnimation { selectedTab = 3 }
@@ -306,7 +311,8 @@ struct ContentView: View {
         #else
         // iPhone Duo (docs/DESIGN-IPHONE-DUO.md): one standard TabView on every screen. On the Duo's inner screen
         // the system moves these tabs (and every toolbar item) into the bar on the right edge by itself.
-        TabView(selection: $selectedTab) {
+        // Five tabs at most: History, Characters, Settings and Wishlist are in the More tab (MoreTab.swift).
+        TabView(selection: tabSelection) {
             Tab("Gallery", systemImage: "photo.on.rectangle.angled", value: 0) {
                 GalleryListView(authVM: authVM)
             }
@@ -320,17 +326,8 @@ struct ContentView: View {
                 DownloadsView()
             }
             .badge(downloadManager.activeDownloadCount)
-            Tab("History", systemImage: "clock.arrow.circlepath", value: 4) {
-                HistoryView()
-            }
-            Tab("Favorite Character Management", systemImage: "person.2.fill", value: 5) {
-                CharacterManagementTab()
-            }
-            Tab("Settings", systemImage: "gearshape.fill", value: 6) {
-                SettingsView(authVM: authVM)
-            }
-            Tab("Wishlist", systemImage: "bookmark.fill", value: 7) {
-                WishlistView()
+            Tab("More", systemImage: "ellipsis", value: Self.moreTab) {
+                MoreTab(page: $morePage, authVM: authVM)
             }
         }
         .unfoldEffect(trigger: unfoldCount, enabled: !reduceMotion)
@@ -347,6 +344,20 @@ struct ContentView: View {
             LoginView(authVM: authVM)
         }
         #endif
+    }
+
+    // The More tab and the page open in it. Tapping More again while it's showing goes back to its list.
+    static let moreTab = 4
+    @State private var morePage: MorePage?
+
+    private var tabSelection: Binding<Int> {
+        Binding(
+            get: { selectedTab },
+            set: { new in
+                if new == Self.moreTab && selectedTab == Self.moreTab { morePage = nil }
+                selectedTab = new
+            }
+        )
     }
 
     // iPhone Duo: the window's size and the unfold animation (see ScreenLayout.swift)

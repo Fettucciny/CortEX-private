@@ -709,6 +709,7 @@ struct SettingsView: View {
                 } // end advanced settings
             }
             .navigationTitle("Settings")
+            .moreBackButton()
             .onAppear {
                 updateCacheSize()
             }
@@ -1494,6 +1495,7 @@ struct CharacterCensusView: View {
             }
             .searchable(text: $searchText, prompt: "Character Search")
             .navigationTitle("CHARACTER CENSUS")
+            .moreBackButton()
             .navigationBarTitleDisplayMode(.inline)
             .task(id: stats.count) {
                 rebuildCoverCache()

@@ -58,6 +58,7 @@ struct HistoryView: View {
             .scrollContentBackground(.hidden)
             .background(CardDesign.listBackground.ignoresSafeArea())
             .navigationTitle("History")
+            .moreBackButton()
             .toolbar {
                 if !history.isEmpty {
                     ToolbarItem(placement: .automatic) {

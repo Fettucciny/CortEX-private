@@ -48,6 +48,7 @@ struct WishlistView: View {
                 }
             }
             .navigationTitle("Wishlist")
+            .moreBackButton()
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {

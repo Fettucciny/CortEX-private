@@ -26,6 +26,10 @@ On the inner screen the system (iOS 27.1 SDK and later) moves a standard `TabVie
 - Tabs are `Tab` items in the one `TabView` in `ContentView`; actions are `ToolbarItem` / `ToolbarItemGroup` / `Menu`
   in a `.toolbar`. **Never draw a tab bar or a row of action buttons by hand** for a page's menu: the system doesn't
   move those.
+- **Five tabs at most.** A flat iPhone folds extra tabs into the system's "More" tab, but the inner screen showed all
+  eight in one squeezed bar at the bottom when held sideways (seen on the phone, 1.0.55). Less used pages (History,
+  Characters, Settings, Wishlist) are in CortEX's own More tab (`MoreTab.swift`); each of those pages puts
+  `.moreBackButton()` on its root view.
 - **Every toolbar button is a `Label` with a title and an SF Symbol**: `Label("Search", systemImage: "magnifyingglass")`,
   also Close (`xmark`), Cancel (`xmark`), Done / OK / Apply (`checkmark`). Text-only buttons (`Button("Close")`) stay
   horizontal and never reach the bar; image-only ones (`Image(systemName:)`) have no name for the overflow menu or
