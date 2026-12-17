@@ -38,19 +38,28 @@ struct MoreTab: View {
     @ObservedObject var authVM: AuthViewModel
 
     var body: some View {
-        Group {
-            switch page {
-            case .history: HistoryView()
-            case .characters: CharacterManagementTab()
-            case .settings: SettingsView(authVM: authVM)
-            case .wishlist: WishlistView()
-            case nil: menu
-            }
+        if let page {
+            pageView(page)
+                .environment(\.moreBack, backAction)
+        } else {
+            menu
         }
-        .environment(\.moreBack, page == nil ? nil : backToList)
     }
 
-    private func backToList() { page = nil }
+    @ViewBuilder
+    private func pageView(_ item: MorePage) -> some View {
+        switch item {
+        case .history: HistoryView()
+        case .characters: CharacterManagementTab()
+        case .settings: SettingsView(authVM: authVM)
+        case .wishlist: WishlistView()
+        }
+    }
+
+    private var backAction: (() -> Void)? {
+        let page = $page
+        return { page.wrappedValue = nil }
+    }
 
     private var menu: some View {
         NavigationStack {
