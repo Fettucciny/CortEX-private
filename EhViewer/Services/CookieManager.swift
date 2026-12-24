@@ -18,7 +18,7 @@ nonisolated enum CookieManager: Sendable {
         }
         // 保存後に検証
         if let loaded = KeychainService.load(key: "ipb_pass_hash") {
-            LogManager.shared.log("Auth", "verify: hash=\(loaded.count)chars value=\(loaded.prefix(32))...")
+            LogManager.shared.log("Auth", "verify: hash=\(loaded.count)chars")
         }
     }
 

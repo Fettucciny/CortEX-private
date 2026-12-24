@@ -45,6 +45,14 @@ final class LogManager: ObservableObject {
         // 起動時: 前回ログを prev へ退避してから新規開始（太りすぎ防止 + クラッシュ後の証拠保全）。
         // OOM/jetsam で落ちると直前セッションのログが唯一の手掛かりになるため、削除せず 1 世代残す。
         let prev = docs.appendingPathComponent("ehviewer.prev.log")
+        // Builds up to 1.0.59 wrote E-Hentai cookie values to these files: delete them once.
+        let purgedKey = "log.cookieValuesPurged.v1"
+        if !UserDefaults.standard.bool(forKey: purgedKey) {
+            for old in [url, prev, docs.appendingPathComponent("ehviewer.log.old")] {
+                try? FileManager.default.removeItem(at: old)
+            }
+            UserDefaults.standard.set(true, forKey: purgedKey)
+        }
         if FileManager.default.fileExists(atPath: url.path) {
             try? FileManager.default.removeItem(at: prev)
             try? FileManager.default.moveItem(at: url, to: prev)

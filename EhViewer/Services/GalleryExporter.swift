@@ -183,6 +183,11 @@ nonisolated enum GalleryExporter {
         return registerImportedGallery(from: tempDir)
     }
 
+    /// false for names that would be written outside the import folder ("../…")
+    private static func isSafeEntryName(_ name: String) -> Bool {
+        !name.isEmpty && !name.contains("\0") && !name.split(separator: "/").contains("..")
+    }
+
     // MARK: - ZIP streaming 展開 (大容量対応、ZIP64 サポート)
 
     /// FileHandle でシークしながら展開。メモリピークは展開中の1ファイル分だけ。
@@ -296,6 +301,10 @@ nonisolated enum GalleryExporter {
             offset = nameStart + nameLen + extraLen + commentLen
 
             if fileName.hasSuffix("/") { continue }
+            guard isSafeEntryName(fileName) else {
+                LogManager.shared.log("Export", "skipped unsafe zip entry")
+                continue
+            }
 
             // Local File Header を読んで実データの開始オフセット計算
             do { try fh.seek(toOffset: localHeaderOffset) } catch { continue }
@@ -491,6 +500,7 @@ nonisolated enum GalleryExporter {
 
             // ディレクトリはスキップ
             if fileName.hasSuffix("/") { continue }
+            guard isSafeEntryName(fileName) else { continue }
 
             // Local File Headerからデータを読む
             let localOffset = localHeaderOffset

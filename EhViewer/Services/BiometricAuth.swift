@@ -28,11 +28,17 @@ class BiometricAuth: ObservableObject {
     }
 
     /// Face ID認証を試行
-    func authenticate() {
+    /// - Parameter userInitiated: true when the user tapped a button on the lock screen. Automatic calls
+    ///   (launch, the app becoming active) never bring the prompt back once the user chose PIN or Cancel or
+    ///   a check failed: the Touch ID sheet makes the app inactive, so closing it fires .active, and that used
+    ///   to show the fingerprint prompt again right after "Unlock with PIN".
+    func authenticate(userInitiated: Bool = false) {
         guard isLockActive else {
             isUnlocked = true
             return
         }
+
+        if !userInitiated && (showPINInput || authFailed) { return }
 
         // 2回失敗済み + PIN設定済み → 自動でPIN画面
         if faceIDFailCount >= maxFaceIDAttempts && PINManager.shared.hasPIN {
@@ -47,7 +53,8 @@ class BiometricAuth: ObservableObject {
             guard !isAuthenticating else { return }
 
             let context = LAContext()
-            context.localizedFallbackTitle = "Unlock with PIN"
+            // "" hides the fallback button when there's no PIN to fall back to
+            context.localizedFallbackTitle = PINManager.shared.hasPIN ? "Unlock with PIN" : ""
 
             var error: NSError?
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
@@ -150,7 +157,7 @@ class BiometricAuth: ObservableObject {
         faceIDFailCount = 0
         showPINInput = false
         authFailed = false
-        authenticate()
+        authenticate(userInitiated: true)
     }
 
     func pinVerified() {

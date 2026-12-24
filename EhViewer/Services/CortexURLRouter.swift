@@ -56,6 +56,16 @@ enum CortexURLRouter {
         let key = path.isEmpty ? host : "\(host)/\(path)"
         let params = parseQuery(url)
 
+        #if !DEBUG
+        // Any web page can open a cortex:// link, so released builds only accept the harmless ones: the debug,
+        // cache, staging and folder commands (set-default could change any setting, even the app lock) are
+        // for debug builds.
+        guard ["reader/online", "reader/local", "reader/close", "search"].contains(key) else {
+            LogManager.shared.log("CortexURL", "refused in a release build: \(key)")
+            return false
+        }
+        #endif
+
         LogManager.shared.log("CortexURL", "received key=\(key) params=\(params)")
 
         switch key {

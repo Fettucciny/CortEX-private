@@ -99,30 +99,8 @@ struct ContentView: View {
         }
         .preferredColorScheme(colorScheme)
         .onOpenURL { url in
-            // CUI debug 用 cortex:// scheme は CortexURLRouter で処理 (非破壊で追加、田中指示 2026-04-25)
-            if url.scheme == "cortex" {
-                _ = CortexURLRouter.handle(url)
-                return
-            }
-            // AirDrop/ファイル等から.cortexまたは.zipを受信
-            let ext = url.pathExtension.lowercased()
-            guard ext == "cortex" || ext == "zip" else { return }
-            // 大容量 ZIP は数秒かかる → main thread ブロックで watchdog kill 回避のため
-            // background thread へ逃がす。import 中は toast で進行中を示す
-            importToast = "Importing..."
-            LogManager.shared.log("Export", "onOpenURL: start import url=\(url.lastPathComponent)")
-            Task.detached(priority: .userInitiated) {
-                let result = GalleryExporter.importFromZip(url: url)
-                await MainActor.run {
-                    if result != nil {
-                        importToast = "Import complete"
-                        withAnimation { selectedTab = 3 }
-                    } else {
-                        importToast = "Import failed"
-                    }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { importToast = nil }
-                }
-            }
+            // the readers open above the lock screen, so links and files wait until the app is unlocked
+            if isLocked { pendingOpenURL = url } else { handleOpenURL(url) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .navigateToSettingsTab)) { _ in
             #if targetEnvironment(macCatalyst)
@@ -247,6 +225,10 @@ struct ContentView: View {
         }
         .onChange(of: bioAuth.isUnlocked) { _, unlocked in
             if unlocked {
+                if let url = pendingOpenURL {
+                    pendingOpenURL = nil
+                    handleOpenURL(url)
+                }
                 // ブラー解除→サムネくっきり表示→通常画面
                 withAnimation(.easeOut(duration: 0.3)) {
                     lockBlur = 0
@@ -278,6 +260,36 @@ struct ContentView: View {
         #else
         return 10
         #endif
+    }
+
+    /// a link or file that arrived while the app was locked
+    @State private var pendingOpenURL: URL?
+
+    private func handleOpenURL(_ url: URL) {
+        // CUI debug 用 cortex:// scheme は CortexURLRouter で処理 (非破壊で追加、田中指示 2026-04-25)
+        if url.scheme == "cortex" {
+            _ = CortexURLRouter.handle(url)
+            return
+        }
+        // AirDrop/ファイル等から.cortexまたは.zipを受信
+        let ext = url.pathExtension.lowercased()
+        guard ext == "cortex" || ext == "zip" else { return }
+        // 大容量 ZIP は数秒かかる → main thread ブロックで watchdog kill 回避のため
+        // background thread へ逃がす。import 中は toast で進行中を示す
+        importToast = "Importing..."
+        LogManager.shared.log("Export", "onOpenURL: start import url=\(url.lastPathComponent)")
+        Task.detached(priority: .userInitiated) {
+            let result = GalleryExporter.importFromZip(url: url)
+            await MainActor.run {
+                if result != nil {
+                    importToast = "Import complete"
+                    withAnimation { selectedTab = 3 }
+                } else {
+                    importToast = "Import failed"
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { importToast = nil }
+            }
+        }
     }
 
     private var isLocked: Bool {
@@ -649,7 +661,7 @@ struct ContentView: View {
                 }
 
                 Button {
-                    bioAuth.authenticate()
+                    bioAuth.authenticate(userInitiated: true)
                 } label: {
                     Label(bioAuth.authFailed ? "Retry with \(biometryName)" : "Unlock", systemImage: biometryIcon)
                         .font(.subheadline).padding(.vertical, 10)

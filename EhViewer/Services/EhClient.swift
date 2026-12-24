@@ -482,7 +482,7 @@ final class EhClient: Sendable {
         let cookie = Self.buildCookieHeader(for: host)
         request.setValue(cookie, forHTTPHeaderField: "Cookie")
         request.httpBody = "favcat=\(category)&favnote=&apply=Add+to+Favorites&update=1".data(using: .utf8)
-        LogManager.shared.log("Favorite", "POST \(urlString) cookie=\(cookie.prefix(80))...")
+        LogManager.shared.log("Favorite", "POST \(urlString) cookie=\(cookie.count)chars")
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         let body = String(data: data.prefix(200), encoding: .utf8) ?? "(binary)"
