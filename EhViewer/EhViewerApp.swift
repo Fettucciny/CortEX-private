@@ -9,13 +9,32 @@ import UIKit
 #if canImport(UIKit)
 class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     /// 回転制御フラグ（コレクションモード時に.portraitに制限）
-    static var orientationLock: UIInterfaceOrientationMask = .all
+    /// iOS asks for the allowed orientations only when told to: without that, lifting the lock while the phone was
+    /// already sideways left the app upright (on the iPhone Duo: the tab bar at the bottom instead of the side).
+    static var orientationLock: UIInterfaceOrientationMask = .all {
+        didSet { if orientationLock != oldValue { orientationsChanged() } }
+    }
+
+    static func orientationsChanged() {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                var controller = window.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+        }
+    }
 
     /// プライバシー保護用Window
     private var privacyWindow: UIWindow?
 
     func application(_ application: UIApplication,
                      supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        // The iPhone Duo's inner screen is never held to portrait: every page fits it both ways.
+        let screen = window?.windowScene?.screen.bounds.size ?? ScreenKind.lastWindowSize
+        if ScreenKind.of(screen) == .foldInner { return .all }
         return AppDelegate.orientationLock
     }
 

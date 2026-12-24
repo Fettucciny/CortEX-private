@@ -184,7 +184,9 @@ struct FavoritesView: View {
                 .onAppear {
                     AppDelegate.orientationLock = .portrait
                     // 現在横画面なら縦に戻す
-                    if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
+                    // (not on the iPhone Duo's inner screen, which is free to turn)
+                    if ScreenKind.of(ScreenKind.currentWindowSize) != .foldInner,
+                       let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene {
                         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
                     }
                 }

@@ -217,7 +217,8 @@ struct ContentView: View {
                 showLockScreen = true
                 lockBlur = 30
                 #if os(iOS)
-                AppDelegate.orientationLock = .portrait
+                // only with an app lock: nothing would lift it otherwise
+                if bioAuth.isLockActive { AppDelegate.orientationLock = .portrait }
                 #endif
             } else if phase == .active && bioAuth.isLockActive && !bioAuth.isUnlocked {
                 bioAuth.authenticate()
@@ -239,7 +240,7 @@ struct ContentView: View {
                     }
                     lockDisplayLink.stop()
                     #if os(iOS)
-                    AppDelegate.orientationLock = .all
+                    if bioAuth.isUnlocked { AppDelegate.orientationLock = .all }
                     #endif
                 }
             }
@@ -345,6 +346,7 @@ struct ContentView: View {
         .unfoldEffect(trigger: unfoldCount, enabled: !reduceMotion)
         .measuresWindowSize($windowSize)
         .onChange(of: ScreenKind.of(windowSize)) { old, new in
+            AppDelegate.orientationsChanged()   // the two screens allow different orientations
             // only a real change from the outer to the inner screen counts (not the first measurement at launch)
             if old == .phone && new == .foldInner && windowSizeSettled { unfoldCount += 1 }
         }
@@ -648,11 +650,11 @@ struct ContentView: View {
             }
 
             VStack(spacing: 12) {
-                if bioAuth.authFailed && pinManager.hasPIN {
+                if bioAuth.authFailed {
                     Button {
-                        bioAuth.showPINInput = true
+                        bioAuth.useBackup()
                     } label: {
-                        Label("Unlock with PIN", systemImage: "lock.fill")
+                        Label(pinManager.hasPIN ? "Unlock with PIN" : "Use iPhone Passcode", systemImage: "lock.fill")
                             .font(.headline).padding()
                             .frame(maxWidth: 240)
                             .background(.blue).foregroundStyle(.white)

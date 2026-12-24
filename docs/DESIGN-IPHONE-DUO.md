@@ -10,7 +10,7 @@ same rules in another app of the owner's, adapted to a reader.
 |---|---|---|
 | Flat iPhones | at most 440 on the short side (Pro Max 440 × 956) | the normal iPhone layout |
 | Duo, folded: **outer screen** | 466 × 678 | **exactly like a flat iPhone**: tab bar at the bottom, toolbars at the top |
-| Duo, unfolded: **inner screen** | about 669 × 951 | the same app; the system moves the tabs and every toolbar item into the **bar on the right edge, below the camera** |
+| Duo, unfolded: **inner screen** | about 669 × 951 | the same app; **held sideways**, the system moves the tabs and every toolbar item into the **bar on the right edge, below the camera**; **held upright**, it keeps the tab bar at the bottom |
 
 - Tell the inner screen by the window's size: `ScreenKind` in `EhViewer/Views/ScreenLayout.swift` (short side
   ≥ 560 pt on a phone). Never by the model, the orientation or `userInterfaceIdiom` alone: the Duo reports the phone
@@ -20,7 +20,7 @@ same rules in another app of the owner's, adapted to a reader.
 
 ## Rule 1: every menu item goes to the bar
 
-On the inner screen the system (iOS 27.1 SDK and later) moves a standard `TabView`'s tabs and every toolbar item of a
+On the inner screen held sideways the system (iOS 27.1 SDK and later) moves a standard `TabView`'s tabs and every toolbar item of a
 `NavigationStack` into the bar on the right. Let it:
 
 - Tabs are `Tab` items in the one `TabView` in `ContentView`; actions are `ToolbarItem` / `ToolbarItemGroup` / `Menu`
@@ -34,6 +34,9 @@ On the inner screen the system (iOS 27.1 SDK and later) moves a standard `TabVie
   also Close (`xmark`), Cancel (`xmark`), Done / OK / Apply (`checkmark`). Text-only buttons (`Button("Close")`) stay
   horizontal and never reach the bar; image-only ones (`Image(systemName:)`) have no name for the overflow menu or
   VoiceOver. A toolbar shows only the icon anyway.
+- **Never hold the inner screen to portrait** (`AppDelegate.orientationLock` doesn't apply there): an app kept upright
+  while the phone is sideways gets the bottom tab bar. After changing which orientations are allowed, tell iOS
+  (`AppDelegate.orientationsChanged()`).
 - Never opt out (`.toolbarVerticalBehavior(.disabled)`), and don't put actions in `.principal`.
 - If the bar gets crowded, rank items with `.visibilityPriority` rather than removing them.
 - Buttons inside a page's content (the reader's own controls, "Download" on a gallery page) aren't menu items and stay
@@ -77,5 +80,6 @@ close with their own swipe. Horizontal paging owns the left edge there.
   `xcode-27`).
 - Check a change at 393 pt wide (a regular iPhone) and at 466 × 678 pt (the outer screen).
 - The API details behind Rule 1 come from third-party write-ups (github.com/artemnovichkov/iPhone-Duo-by-Examples,
-  heynavid.com/duo/developers), not Apple's pages. They say the inner screen shows the vertical bar when held
-  sideways; check on the phone and correct this file when the real behaviour is known.
+  heynavid.com/duo/developers), not Apple's pages. They say the bar is vertical on the inner screen held sideways and
+  horizontal held upright, and name no API that forces it vertical upright. They also say the outer screen has a
+  vertical bar, which differs from the table above: check on the phone and correct this file.

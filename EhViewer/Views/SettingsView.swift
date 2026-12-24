@@ -424,7 +424,7 @@ struct SettingsView: View {
                         Button("Delete PIN", role: .destructive) { PINManager.shared.removePIN() }
                     } else {
                         Button("Set PIN") { showPINSetup = true; isPINChange = false }
-                        Text("Fallback authentication when Face ID fails").font(.caption2).foregroundStyle(.secondary)
+                        Text("Opens the app when Touch ID or Face ID fails. Without a PIN, your iPhone passcode is used.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
 

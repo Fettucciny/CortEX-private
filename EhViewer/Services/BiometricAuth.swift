@@ -1,5 +1,6 @@
 import Foundation
 import LocalAuthentication
+import Security
 import Combine
 
 @MainActor
@@ -16,6 +17,8 @@ class BiometricAuth: ObservableObject {
     /// Why biometrics can't be used (shown on the lock screen), nil = available
     @Published var unavailableReason: String?
     private var isAuthenticating = false
+    /// kept while the passcode sheet is up (a released context cancels it)
+    private var passcodeContext: LAContext?
     private var retryAfterCancel = 0
 
     var isEnabled: Bool {
@@ -53,31 +56,30 @@ class BiometricAuth: ObservableObject {
             guard !isAuthenticating else { return }
 
             let context = LAContext()
-            // "" hides the fallback button when there's no PIN to fall back to
-            context.localizedFallbackTitle = PINManager.shared.hasPIN ? "Unlock with PIN" : ""
+            context.localizedFallbackTitle = PINManager.shared.hasPIN ? "Unlock with PIN" : "Use iPhone Passcode"
 
             var error: NSError?
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error) else {
                 let code = (error as? LAError)?.code
                 LogManager.shared.log("BioAuth", "canEvaluatePolicy=false code=\(error?.code ?? 0) \(error?.localizedDescription ?? "")")
+                let name = Self.name(of: context)
                 switch code {
                 case .biometryNotAvailable?:
-                    unavailableReason = "Face ID is off for this app. Turn it on in iOS Settings → Apps → CortEX → Face ID."
+                    unavailableReason = "\(name) is off for this app. Turn it on in iOS Settings → Apps → CortEX."
                 case .biometryNotEnrolled?:
-                    unavailableReason = "Face ID isn't set up on this iPhone."
+                    unavailableReason = "\(name) isn't set up on this iPhone."
                 case .biometryLockout?:
-                    unavailableReason = "Face ID is locked after too many tries. Unlock your iPhone with its passcode first."
+                    unavailableReason = "\(name) is locked after too many tries."
                 default:
                     unavailableReason = error?.localizedDescription
                 }
-                if PINManager.shared.hasPIN {
-                    showPINInput = true
-                }
                 authFailed = true
+                useBackup()
                 return
             }
             unavailableReason = nil
             isAuthenticating = true
+            let biometry = Self.name(of: context)
 
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
                 localizedReason: "Unlock app") { success, evalError in
@@ -89,6 +91,7 @@ class BiometricAuth: ObservableObject {
                         self.authFailed = false
                         self.showPINInput = false
                         self.faceIDFailCount = 0
+                        self.unavailableReason = nil
                         return
                     }
                     LogManager.shared.log("BioAuth", "evaluatePolicy failed code=\(laCode?.rawValue ?? 0)")
@@ -106,7 +109,11 @@ class BiometricAuth: ObservableObject {
                     case .userCancel?, .userFallback?:
                         // User chose Cancel / "PINで解除"
                         self.authFailed = true
-                        if PINManager.shared.hasPIN && laCode == .userFallback { self.showPINInput = true }
+                        if laCode == .userFallback { self.useBackup() }
+                    case .biometryLockout?:
+                        self.unavailableReason = "\(biometry) is locked after too many tries."
+                        self.authFailed = true
+                        self.useBackup()
                     default:
                         self.faceIDFailCount += 1
                         self.authFailed = true
@@ -121,6 +128,53 @@ class BiometricAuth: ObservableObject {
         }
     }
 
+    /// The way in when biometrics can't be used: the PIN pad, or the iPhone's passcode when no PIN is saved
+    /// (without it a locked Touch ID / Face ID left no way into the app).
+    func useBackup() {
+        if PINManager.shared.hasPIN {
+            showPINInput = true
+        } else {
+            authenticateWithPasscode()
+        }
+    }
+
+    private func authenticateWithPasscode() {
+        guard !isAuthenticating else { return }
+        let context = LAContext()
+        var error: NSError?
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            LogManager.shared.log("BioAuth", "passcode unavailable code=\(error?.code ?? 0)")
+            unavailableReason = error?.localizedDescription
+            return
+        }
+        isAuthenticating = true
+        passcodeContext = context
+        let done: @Sendable (Bool, Error?) -> Void = { success, evalError in
+            let code = (evalError as? LAError)?.code.rawValue ?? 0
+            DispatchQueue.main.async {
+                self.isAuthenticating = false
+                self.passcodeContext = nil
+                if success {
+                    self.pinVerified()
+                } else {
+                    LogManager.shared.log("BioAuth", "passcode failed code=\(code)")
+                    self.authFailed = true
+                }
+            }
+        }
+        // .devicePasscode goes straight to the passcode; the plain policy would ask for the fingerprint again first
+        if let access = SecAccessControlCreateWithFlags(nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, .devicePasscode, nil) {
+            context.evaluateAccessControl(access, operation: .useItem, localizedReason: "Unlock app", reply: done)
+        } else {
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock app", reply: done)
+        }
+    }
+
+    /// Call after canEvaluatePolicy (it fills in biometryType)
+    private static func name(of context: LAContext) -> String {
+        context.biometryType == .touchID ? "Touch ID" : "Face ID"
+    }
+
     /// Turn the biometric lock on only after one successful Face ID check. The first check is
     /// also what makes iOS show the permission prompt and list the app under Settings → Face ID.
     func enableWithCheck(_ completion: @escaping @MainActor (_ enabled: Bool, _ message: String?) -> Void) {
@@ -132,11 +186,11 @@ class BiometricAuth: ObservableObject {
             let msg: String
             switch code {
             case .biometryNotAvailable?:
-                msg = "Face ID isn't allowed for this app. Turn it on in iOS Settings → Apps → CortEX → Face ID."
+                msg = "\(Self.name(of: context)) isn't allowed for this app. Turn it on in iOS Settings → Apps → CortEX."
             case .biometryNotEnrolled?:
-                msg = "Face ID isn't set up on this iPhone."
+                msg = "\(Self.name(of: context)) isn't set up on this iPhone."
             default:
-                msg = error?.localizedDescription ?? "Face ID isn't available."
+                msg = error?.localizedDescription ?? "\(Self.name(of: context)) isn't available."
             }
             isEnabled = false
             completion(false, msg)
@@ -165,6 +219,7 @@ class BiometricAuth: ObservableObject {
         authFailed = false
         showPINInput = false
         faceIDFailCount = 0
+        unavailableReason = nil
     }
 
     func lock() {
@@ -174,5 +229,6 @@ class BiometricAuth: ObservableObject {
         authFailed = false
         showPINInput = false
         faceIDFailCount = 0
+        unavailableReason = nil
     }
 }
