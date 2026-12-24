@@ -38,6 +38,8 @@ struct NhentaiDetailView: View {
                 }
                 actionButtons
                 thumbnailGrid
+                // works by the same artist and with similar tags (user's request 2026-12-23)
+                NhSimilarWorksSection(gallery: gallery)
             }
             .padding()
         }

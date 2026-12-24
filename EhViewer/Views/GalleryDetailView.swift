@@ -68,6 +68,9 @@ struct GalleryDetailView: View {
                         commentsSection(detail.comments)
                     }
                     thumbnailGrid(detail)
+                    // works by the same artist and with similar tags (user's request 2026-12-23)
+                    EhSimilarWorksSection(detail: detail, host: host)
+                        .id(detail.gallery.gid)
                 }
                 .padding()
             } else if isLoading {
