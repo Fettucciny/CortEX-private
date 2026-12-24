@@ -82,6 +82,22 @@ nonisolated enum NhentaiCookieManager: Sendable {
         #endif
     }
 
+    // MARK: - Login backup (LoginBackup.swift)
+
+    /// every login item this manager keeps
+    static let backupKeys = ["nh_cookies", "nh_api_token", "nh_auth_cookies", "nh_api_key"]
+
+    static func backupValue(forKey key: String) -> String? {
+        guard backupKeys.contains(key) else { return nil }
+        return load(key: key)
+    }
+
+    static func restoreBackupValue(_ value: String, forKey key: String) {
+        guard backupKeys.contains(key) else { return }
+        save(key: key, value: value)
+        NotificationCenter.default.post(name: .nhentaiLoginStateChanged, object: nil)
+    }
+
     // MARK: - Cookie管理
 
     static func saveCookies(_ cookieString: String) {

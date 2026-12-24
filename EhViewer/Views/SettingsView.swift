@@ -38,6 +38,13 @@ struct SettingsView: View {
     @State private var favBackupURL: URL?
     @State private var showImportPicker = false
     @State private var phoenixImportCount = 0
+    /// the JSON picker serves the favorites import and the login backup restore (one fileImporter per view)
+    enum JSONPickerKind { case favorites, loginBackup }
+    @State private var jsonPickerKind: JSONPickerKind = .favorites
+    // login backup (LoginBackup.swift)
+    @State private var loginBackupFolderName: String? = LoginBackup.folderURL?.lastPathComponent
+    @State private var loginBackupDate: Date? = LoginBackup.lastBackupDate
+    @State private var loginBackupMessage: String?
     @State private var showClearConfirm = false
     @State private var showClearDownloads = false
     @State private var showFullReset = false
@@ -120,7 +127,7 @@ struct SettingsView: View {
     // を 1 つの fileImporter で discriminator 識別経由で multiplex。
     // Binding の set で nil リセットすると closure 実行時に既に nil で kind 取得できないため、
     // showFolderPicker (Bool) と folderPickerKind (enum) を分離保持。
-    enum FolderPickerKind { case externalFolder, dlSaveDest }
+    enum FolderPickerKind { case externalFolder, dlSaveDest, loginBackup }
     @State private var showFolderPicker = false
     @State private var folderPickerKind: FolderPickerKind = .externalFolder
 
@@ -268,6 +275,10 @@ struct SettingsView: View {
                 }
 
                 nhentaiSection
+
+                #if !targetEnvironment(macCatalyst)
+                loginBackupSection
+                #endif
 
                 // 3. テーマ
                 Section("Theme") {
@@ -478,7 +489,7 @@ struct SettingsView: View {
                         ShareLink(item: backupURL) { Label("Export", systemImage: "square.and.arrow.up") }
                         Text(backupURL.lastPathComponent).font(.caption2).foregroundStyle(.green)
                     }
-                    Button { showImportPicker = true } label: {
+                    Button { jsonPickerKind = .favorites; showImportPicker = true } label: {
                         Label("Restore from Backup", systemImage: "arrow.up.doc")
                     }
                     if phoenixImportCount > 0 {
@@ -825,8 +836,12 @@ struct SettingsView: View {
             allowedContentTypes: [.json],
             allowsMultipleSelection: false
         ) { result in
-            if case .success(let urls) = result, let url = urls.first {
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            switch jsonPickerKind {
+            case .favorites:
                 phoenixImportCount = FavoritesBackup.importBackup(from: url)
+            case .loginBackup:
+                restoreLogins(from: url)
             }
         }
         // 田中報告 2026-04-26 fix: 同 View に .fileImporter を chain すると後勝ち上書きで
@@ -851,6 +866,10 @@ struct SettingsView: View {
                     case .dlSaveDest:
                         try externalFolders.setDLSaveDestination(url: url)
                         showDLSaveDestRestart = true
+                    case .loginBackup:
+                        try LoginBackup.setFolder(url)
+                        loginBackupFolderName = url.lastPathComponent
+                        loginBackupMessage = "Backed up to \(url.lastPathComponent)."
                     }
                 } catch {
                     externalFolderError = "Failed to add folder: \(error)"
@@ -887,6 +906,7 @@ struct SettingsView: View {
         // (E-H 単独ログアウト経路からも deleteAll() が呼ばれるため deleteAll 側には混ぜない)
         KeychainService.deleteAll()
         NhentaiCookieManager.deleteAllCredentials()
+        LoginBackup.deleteAll()
 
         // 2. HTTPCookieStorage 全削除 (特に E-H / exhentai / nhentai 系)
         if let cookies = HTTPCookieStorage.shared.cookies {
@@ -913,6 +933,60 @@ struct SettingsView: View {
 
         LogManager.shared.log("Security", "Full reset completed. App should be restarted.")
         updateCacheSize()
+    }
+
+    // MARK: - Login backup
+
+    private var loginBackupSection: some View {
+        Section {
+            HStack {
+                Image(systemName: "externaldrive.badge.checkmark").foregroundStyle(.green)
+                if let date = loginBackupDate {
+                    Text("Last backup \(date.formatted(.relative(presentation: .named)))")
+                } else {
+                    Text("No backup yet")
+                }
+            }
+            if let name = loginBackupFolderName {
+                HStack {
+                    Label("Folder: \(name)", systemImage: "folder")
+                    Spacer()
+                    Button("Stop", role: .destructive) {
+                        LoginBackup.clearFolder()
+                        loginBackupFolderName = nil
+                    }
+                    .buttonStyle(.borderless)
+                }
+                Button("Change folder…") { folderPickerKind = .loginBackup; showFolderPicker = true }
+            } else {
+                Button("Also back up to a folder…") { folderPickerKind = .loginBackup; showFolderPicker = true }
+            }
+            Button("Restore from a backup file…") { jsonPickerKind = .loginBackup; showImportPicker = true }
+            if let msg = loginBackupMessage {
+                Text(msg).font(.caption2).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Login backup")
+        } footer: {
+            Text("Your E-Hentai cookies (including igneous), nhentai API key, token and cookies are backed up automatically whenever you leave the app. If iOS loses them, for example after SideStore re-signs CortEX with another Apple ID, they're put back when the app opens. A folder in iCloud Drive keeps a copy even if you delete the app; restore it from here after reinstalling. The file isn't encrypted, so keep it private.")
+        }
+        .onAppear {
+            loginBackupDate = LoginBackup.lastBackupDate
+            loginBackupFolderName = LoginBackup.folderURL?.lastPathComponent
+        }
+    }
+
+    private func restoreLogins(from url: URL) {
+        do {
+            let s = try LoginBackup.restore(fromFile: url)
+            authVM.isLoggedIn = CookieManager.isLoggedIn()
+            nhLoggedIn = NhentaiCookieManager.isLoggedIn()
+            nhHasAPIKey = NhentaiCookieManager.hasAPIKey()
+            loginBackupDate = LoginBackup.lastBackupDate
+            loginBackupMessage = "Restored \(s.eh.count + s.nh.count) login items."
+        } catch {
+            loginBackupMessage = "Couldn't restore: \(error.localizedDescription)"
+        }
     }
 
     @ViewBuilder

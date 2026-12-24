@@ -222,6 +222,8 @@ struct EhViewerApp: App {
 
         // Keychain accessibility migration (既存 cookie を BG 可能 accessibility に書き直す)
         KeychainService.migrateAccessibility()
+        // put the logins back if iOS lost the keychain (e.g. re-signed under another team)
+        LoginBackup.restoreIfKeychainLost()
         // animated_cache 上限 500MB、超えてたら LRU eviction
         Task.detached(priority: .utility) {
             WebPToMP4Converter.enforceCacheCap()
@@ -270,6 +272,9 @@ struct EhViewerApp: App {
                 Task.detached(priority: .utility) {
                     ImageCache.shared.prewarmRecentThumbs()
                 }
+                Task.detached(priority: .utility) {
+                    LoginBackup.update()
+                }
             }
             .onAppear {
                 #if canImport(UIKit)
@@ -310,6 +315,10 @@ struct EhViewerApp: App {
                 // reader の .onDisappear が取りこぼすケース (App Switcher など) でも確実に止める。
                 if newPhase != .active {
                     AnimatedPlaybackCoordinator.shared.stopAll()
+                }
+                // automatic backup of the logins (LoginBackup.swift)
+                if newPhase == .background {
+                    LoginBackup.update()
                 }
             }
         }
