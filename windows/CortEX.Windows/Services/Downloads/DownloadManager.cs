@@ -277,7 +277,9 @@ public sealed partial class DownloadManager
             if (path is null || json is null) continue;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var dir = Path.GetDirectoryName(path)!;
+                lock (_gate) if (!_dirs.Values.Any(d => Path.Combine(d, "metadata.json") == path)) continue; // deleted meanwhile: don't bring the folder back
+                Directory.CreateDirectory(dir);
                 var tmp = path + ".tmp";
                 await File.WriteAllTextAsync(tmp, json).ConfigureAwait(false);
                 File.Move(tmp, path, overwrite: true);

@@ -95,8 +95,13 @@ public static class GalleryExporter
             var dest = dm.ImportDirectory(meta.Gid);
             await Task.Run(() =>
             {
+                // the old copy stays until the new one is whole
+                var fresh = dest + ".importing";
+                if (Directory.Exists(fresh)) Directory.Delete(fresh, true);
+                try { CopyDirectory(source, fresh); }
+                catch { try { Directory.Delete(fresh, true); } catch { } throw; }
                 if (Directory.Exists(dest)) Directory.Delete(dest, true);
-                CopyDirectory(source, dest);
+                Directory.Move(fresh, dest);
             }, ct).ConfigureAwait(false);
             dm.RegisterImported(meta, dest);
             Log($"import complete gid={meta.Gid} pages={meta.DownloadedPages.Count}");

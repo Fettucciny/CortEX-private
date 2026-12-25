@@ -13,6 +13,15 @@ public static class CortexUrlRouter
         var path = url.AbsolutePath.Trim('/');
         var key = path.Length == 0 ? host : $"{host}/{path}";
         var p = ParseQuery(url.Query);
+#if !DEBUG
+        // Any web page can open a cortex:// link: released builds take only the harmless ones, as on iPhone
+        // (set-default could change any setting, even the app lock).
+        if (key is not ("reader/online" or "reader/local" or "reader/close" or "search"))
+        {
+            Log("CortexURL", $"refused in a release build: {key}");
+            return false;
+        }
+#endif
         Log("CortexURL", $"received key={key} params=[{string.Join(", ", p.Select(kv => $"\"{kv.Key}\": \"{kv.Value}\""))}]");
 
         switch (key)
