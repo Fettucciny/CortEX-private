@@ -27,7 +27,7 @@ class BiometricAuth: ObservableObject {
     }
 
     var isLockActive: Bool {
-        isEnabled || PINManager.shared.hasPIN
+        isEnabled || PINManager.shared.hasPIN || PINManager.shared.isPINLost
     }
 
     /// Face ID認証を試行
@@ -124,7 +124,7 @@ class BiometricAuth: ObservableObject {
                 }
             }
         } else {
-            showPINInput = true
+            useBackup()
         }
     }
 
@@ -134,6 +134,9 @@ class BiometricAuth: ObservableObject {
         if PINManager.shared.hasPIN {
             showPINInput = true
         } else {
+            if PINManager.shared.isPINLost {
+                unavailableReason = "iOS lost your PIN. Use your iPhone passcode, then set a new PIN in Settings → Security."
+            }
             authenticateWithPasscode()
         }
     }
@@ -144,6 +147,11 @@ class BiometricAuth: ObservableObject {
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
             LogManager.shared.log("BioAuth", "passcode unavailable code=\(error?.code ?? 0)")
+            // an iPhone without a passcode has nothing left to ask for: don't lock its owner out
+            if (error as? LAError)?.code == .passcodeNotSet {
+                pinVerified()
+                return
+            }
             unavailableReason = error?.localizedDescription
             return
         }
@@ -201,6 +209,7 @@ class BiometricAuth: ObservableObject {
             let desc = evalError?.localizedDescription
             Task { @MainActor in
                 self.isEnabled = success
+                if success { self.isUnlocked = true }  // checked just now
                 completion(success, success ? nil : (desc ?? "Face ID check failed."))
             }
         }

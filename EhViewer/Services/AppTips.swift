@@ -28,14 +28,6 @@ struct RTLSliderTip: Tip {
     }
 }
 
-// MARK: - ガチャTip
-
-struct GachaSwipeTip: Tip {
-    var title: Text { Text("Close Result") }
-    var message: Text? { Text("Swipe left or right to close") }
-    var image: Image? { Image(systemName: "hand.draw") }
-}
-
 // (旧 ExtremeAutoOffTip は SafetyMode 化に伴い削除。自動 OFF 仕様は廃止)
 
 // MARK: - 自動保存Tip

@@ -58,7 +58,7 @@ final class NhentaiFavoritesCache: ObservableObject, @unchecked Sendable {
 
     nonisolated func save(_ galleries: [NhentaiClient.NhGallery]) {
         guard let data = try? JSONEncoder().encode(galleries) else { return }
-        try? data.write(to: cacheFileURL)
+        try? data.write(to: cacheFileURL, options: .atomic)
         let timestamp = ISO8601DateFormatter().string(from: Date())
         try? timestamp.write(to: timestampFileURL, atomically: true, encoding: .utf8)
         stateLock.lock()

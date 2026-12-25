@@ -361,9 +361,14 @@ final class BackgroundDownloadManager: NSObject {
 
     private func evaluateSpeedStalls() {
         let killed = speedTracker.evaluateAndCancel()
-        for (taskId, reason) in killed {
-            LogManager.shared.log("bgdl", "speed-kill taskId=\(taskId) \(reason)")
+        for (key, reason) in killed {
+            LogManager.shared.log("bgdl", "speed-kill task=\(key) \(reason)")
         }
+    }
+
+    /// Task ids start over in every session, so the stall timer needs the session too
+    private func trackerKey(_ session: URLSession, _ taskId: Int) -> String {
+        "\((sessionTag(for: session) ?? .fgEh).rawValue)#\(taskId)"
     }
 
     /// BG 系 session の config / pending tasks をダンプ
@@ -481,7 +486,7 @@ final class BackgroundDownloadManager: NSObject {
                     singleTaskGids[key] = gid
                 }
             }
-            speedTracker.start(taskId: task.taskIdentifier, task: task, isBG: tag.isBG)
+            speedTracker.start(key: trackerKey(session, task.taskIdentifier), task: task, isBG: tag.isBG)
             task.resume()
         }
     }
@@ -555,7 +560,7 @@ final class BackgroundDownloadManager: NSObject {
         stateQueue.sync {
             registry[key] = TaskEntry(gid: gid, pageIndex: pageIndex, finalPath: finalPath)
         }
-        speedTracker.start(taskId: task.taskIdentifier, task: task, isBG: tag.isBG)
+        speedTracker.start(key: trackerKey(session, task.taskIdentifier), task: task, isBG: tag.isBG)
         task.resume()
     }
 
@@ -659,7 +664,7 @@ extension BackgroundDownloadManager: URLSessionDownloadDelegate {
                     totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
         let taskId = downloadTask.taskIdentifier
-        speedTracker.update(taskId: taskId, totalBytes: totalBytesWritten)
+        speedTracker.update(key: trackerKey(session, taskId), totalBytes: totalBytesWritten)
         guard let tag = sessionTag(for: session) else { return }
         let key = TaskKey(sessionTag: tag, taskId: taskId)
         // 田中指示 2026-04-28: 2thpass (downloadToFile) でも速度表示が出るように
@@ -715,7 +720,7 @@ extension BackgroundDownloadManager: URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let taskId = downloadTask.taskIdentifier
-        speedTracker.finish(taskId: taskId)
+        speedTracker.finish(key: trackerKey(session, taskId))
 
         guard let tag = sessionTag(for: session) else {
             LogManager.shared.log("bgdl", "finished taskId=\(taskId) but session tag unresolved")
@@ -1021,7 +1026,7 @@ extension BackgroundDownloadManager: URLSessionDownloadDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let error else { return }
         let taskId = task.taskIdentifier
-        speedTracker.finish(taskId: taskId)
+        speedTracker.finish(key: trackerKey(session, taskId))
 
         guard let tag = sessionTag(for: session) else { return }
         let key = TaskKey(sessionTag: tag, taskId: taskId)
@@ -1086,7 +1091,7 @@ extension BackgroundDownloadManager: URLSessionDownloadDelegate {
 /// nonisolated: 可変状態は全て NSLock 保護済み、URLSession delegate (背景キュー) から同期で使う。
 nonisolated final class SpeedTracker: @unchecked Sendable {
     private let lock = NSLock()
-    private var trackers: [Int: Tracker] = [:]
+    private var trackers: [String: Tracker] = [:]
 
     private struct Tracker {
         weak var task: URLSessionTask?
@@ -1102,10 +1107,10 @@ nonisolated final class SpeedTracker: @unchecked Sendable {
     /// 追跡開始 (enqueue / downloadToFile 時)
     /// isBG=true の BG session task は iOS throttling で転送間隔が空くので
     /// stall しきい値を緩和 (FG 90s / BG 180s, 平均速度閾値も無効化)
-    func start(taskId: Int, task: URLSessionTask, isBG: Bool = false) {
+    func start(key: String, task: URLSessionTask, isBG: Bool = false) {
         let now = CFAbsoluteTimeGetCurrent()
         lock.lock(); defer { lock.unlock() }
-        trackers[taskId] = Tracker(
+        trackers[key] = Tracker(
             task: task,
             lastBytes: 0,
             lastProgressAt: now,
@@ -1116,10 +1121,10 @@ nonisolated final class SpeedTracker: @unchecked Sendable {
     }
 
     /// 進捗通知 (didWriteData から呼ぶ)
-    func update(taskId: Int, totalBytes: Int64) {
+    func update(key: String, totalBytes: Int64) {
         let now = CFAbsoluteTimeGetCurrent()
         lock.lock(); defer { lock.unlock() }
-        guard var t = trackers[taskId] else { return }
+        guard var t = trackers[key] else { return }
         if totalBytes > t.lastBytes {
             t.lastBytes = totalBytes
             t.lastProgressAt = now
@@ -1128,30 +1133,30 @@ nonisolated final class SpeedTracker: @unchecked Sendable {
         // 直近 30 秒より古いサンプルは破棄 (メモリ保全)
         let cutoff = now - 30
         t.samples.removeAll { $0.time < cutoff }
-        trackers[taskId] = t
+        trackers[key] = t
     }
 
     /// 追跡終了 (完了/エラー/cancel 後)
-    func finish(taskId: Int) {
+    func finish(key: String) {
         lock.lock(); defer { lock.unlock() }
-        trackers.removeValue(forKey: taskId)
+        trackers.removeValue(forKey: key)
     }
 
     // (案 4 採用で suspend-aware shift/reset は不要化、削除)
 
     /// 全 task を評価、kill すべきなら task.cancel() 発動
-    /// 返り値: (taskId, 理由) のリスト
-    func evaluateAndCancel() -> [(taskId: Int, reason: String)] {
+    /// 返り値: (key, 理由) のリスト
+    func evaluateAndCancel() -> [(key: String, reason: String)] {
         let now = CFAbsoluteTimeGetCurrent()
         lock.lock()
         let snapshot = trackers
         lock.unlock()
 
-        var killed: [(Int, String)] = []
-        for (taskId, t) in snapshot {
+        var killed: [(key: String, reason: String)] = []
+        for (key, t) in snapshot {
             guard let reason = Self.killReason(tracker: t, now: now) else { continue }
             t.task?.cancel()
-            killed.append((taskId, reason))
+            killed.append((key, reason))
             // finish は didCompleteWithError で呼ばれるのでここでは解除しない
         }
         return killed

@@ -94,7 +94,7 @@ nonisolated enum FavoritesBackup {
 
         let fileName = "favorites_backup_\(dateStr).json"
         let fileURL = dir.appendingPathComponent(fileName)
-        try? data.write(to: fileURL)
+        try? data.write(to: fileURL, options: .atomic)
 
         UserDefaults.standard.set(true, forKey: UDKey.phoenixBackupDone)
         LogManager.shared.log("App", "phoenix export: \(entries.count) E-H + \(nhEntries.count) nhentai → \(fileName)")

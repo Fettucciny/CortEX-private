@@ -18,14 +18,15 @@ nonisolated enum GalleryExporter {
     /// tmp 配下の古い .cortex を削除する（起動時に呼ぶ）
     /// エクスポート→共有後は残す意味が無い大容量ファイルなので、前回以前のものは消す。
     /// import 用の tmp ファイルも (import_<UUID>) 対象に含む。
-    static func cleanupOldExportFiles() {
+    /// `includeImports` only at launch: an import may be unpacking while an export starts.
+    static func cleanupOldExportFiles(includeImports: Bool = false) {
         let tmp = FileManager.default.temporaryDirectory
         guard let items = try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: [.fileSizeKey]) else { return }
         var totalFreed: Int64 = 0
         var removedCount = 0
         for url in items {
             let isCortex = url.pathExtension == "cortex"
-            let isImportTmp = url.lastPathComponent.hasPrefix("import_")
+            let isImportTmp = includeImports && url.lastPathComponent.hasPrefix("import_")
             guard isCortex || isImportTmp else { continue }
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
             if (try? FileManager.default.removeItem(at: url)) != nil {
@@ -161,12 +162,6 @@ nonisolated enum GalleryExporter {
             do {
                 try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
 
-                // NSFileCoordinatorでZIPを展開
-                var innerError: NSError?
-                let innerCoord = NSFileCoordinator()
-                innerCoord.coordinate(readingItemAt: accessedURL, options: .forUploading, error: &innerError) { _ in }
-                // forUploadingは圧縮用なので展開には使えない
-
                 // FileHandle + streaming で展開 (4GB超えの .cortex にも対応)
                 success = extractZipStreaming(from: accessedURL, to: tempDir)
             } catch {
@@ -190,179 +185,43 @@ nonisolated enum GalleryExporter {
 
     // MARK: - ZIP streaming 展開 (大容量対応、ZIP64 サポート)
 
-    /// FileHandle でシークしながら展開。メモリピークは展開中の1ファイル分だけ。
-    /// ZIP64 (>4GB) もサポート。従来の extractZipManually は使わず、こちらに統一。
+    /// Unpacks every file of the zip, or returns false: a partly unpacked work must not replace a good copy.
+    /// Memory stays at one chunk (256 KB) per file.
     private static func extractZipStreaming(from zipURL: URL, to destDir: URL) -> Bool {
-        guard let fh = try? FileHandle(forReadingFrom: zipURL) else {
-            LogManager.shared.log("Export", "FileHandle open failed")
+        guard let toc = ExternalCortexZipReader.readTOC(zipPath: zipURL),
+              let fh = try? FileHandle(forReadingFrom: zipURL) else {
+            LogManager.shared.log("Export", "import: not a readable zip")
             return false
         }
         defer { try? fh.close() }
 
-        let fileSize: UInt64
-        do { fileSize = try fh.seekToEnd() } catch {
-            LogManager.shared.log("Export", "seekToEnd failed: \(error)")
-            return false
-        }
-
-        // 末尾 64KB+22B を読んで EOCD (End of Central Directory) を探す
-        let tailSize: UInt64 = min(65557, fileSize)
-        let tailStart = fileSize - tailSize
-        do { try fh.seek(toOffset: tailStart) } catch { return false }
-        guard let tail = try? fh.read(upToCount: Int(tailSize)), tail.count >= 22 else {
-            LogManager.shared.log("Export", "tail read failed")
-            return false
-        }
-
-        var eocdRel: Int = -1
-        var i = tail.count - 22
-        while i >= 0 {
-            if tail[i] == 0x50 && tail[i+1] == 0x4b && tail[i+2] == 0x05 && tail[i+3] == 0x06 {
-                eocdRel = i
-                break
-            }
-            i -= 1
-        }
-        guard eocdRel >= 0 else {
-            LogManager.shared.log("Export", "EOCD signature not found")
-            return false
-        }
-
-        // EOCD fields (32bit 上限で capped の場合 ZIP64 を参照)
-        var totalEntries = UInt64(readU16(tail, at: eocdRel + 10))
-        var cdSize = UInt64(readU32(tail, at: eocdRel + 12))
-        var cdOffset = UInt64(readU32(tail, at: eocdRel + 16))
-
-        if cdOffset == 0xFFFFFFFF || totalEntries == 0xFFFF || cdSize == 0xFFFFFFFF {
-            // ZIP64: EOCD の直前 (20B前) に Locator
-            guard eocdRel >= 20 else { return false }
-            let loc = eocdRel - 20
-            guard tail[loc] == 0x50 && tail[loc+1] == 0x4b && tail[loc+2] == 0x06 && tail[loc+3] == 0x07 else {
-                LogManager.shared.log("Export", "ZIP64 locator not found (EOCD says ZIP64 required)")
-                return false
-            }
-            let z64EocdOff = readU64(tail, at: loc + 8)
-            do { try fh.seek(toOffset: z64EocdOff) } catch { return false }
-            guard let z64 = try? fh.read(upToCount: 56), z64.count >= 56 else { return false }
-            guard z64[0] == 0x50 && z64[1] == 0x4b && z64[2] == 0x06 && z64[3] == 0x06 else {
-                LogManager.shared.log("Export", "ZIP64 EOCD signature invalid")
-                return false
-            }
-            totalEntries = readU64(z64, at: 32)
-            cdSize = readU64(z64, at: 40)
-            cdOffset = readU64(z64, at: 48)
-        }
-
-        LogManager.shared.log("Export", "ZIP size=\(fileSize) CD@\(cdOffset) size=\(cdSize) entries=\(totalEntries)")
-
-        // Central Directory をまとめ読み (通常 MB単位に収まる)
-        do { try fh.seek(toOffset: cdOffset) } catch { return false }
-        guard let cd = try? fh.read(upToCount: Int(cdSize)), UInt64(cd.count) == cdSize else {
-            LogManager.shared.log("Export", "CD read failed (got \(cdSize > 0 ? "partial" : "none"))")
-            return false
-        }
-
-        var offset = 0
         var extractedCount = 0
-        for _ in 0..<Int(totalEntries) {
-            guard offset + 46 <= cd.count else { break }
-            guard cd[offset] == 0x50 && cd[offset+1] == 0x4b && cd[offset+2] == 0x01 && cd[offset+3] == 0x02 else { break }
-
-            let compMethod = Int(readU16(cd, at: offset + 10))
-            var compSize: UInt64 = UInt64(readU32(cd, at: offset + 20))
-            var uncompSize: UInt64 = UInt64(readU32(cd, at: offset + 24))
-            let nameLen = Int(readU16(cd, at: offset + 28))
-            let extraLen = Int(readU16(cd, at: offset + 30))
-            let commentLen = Int(readU16(cd, at: offset + 32))
-            var localHeaderOffset: UInt64 = UInt64(readU32(cd, at: offset + 42))
-
-            let nameStart = offset + 46
-            guard nameStart + nameLen <= cd.count else { break }
-            let fileName = String(data: cd.subdata(in: nameStart..<(nameStart + nameLen)), encoding: .utf8) ?? ""
-
-            // ZIP64 extra field (tag 0x0001)
-            if compSize == 0xFFFFFFFF || uncompSize == 0xFFFFFFFF || localHeaderOffset == 0xFFFFFFFF {
-                let extraStart = nameStart + nameLen
-                var ePos = 0
-                while ePos + 4 <= extraLen {
-                    let tag = readU16(cd, at: extraStart + ePos)
-                    let size = Int(readU16(cd, at: extraStart + ePos + 2))
-                    if tag == 0x0001 {
-                        var fp = extraStart + ePos + 4
-                        if uncompSize == 0xFFFFFFFF { uncompSize = readU64(cd, at: fp); fp += 8 }
-                        if compSize == 0xFFFFFFFF { compSize = readU64(cd, at: fp); fp += 8 }
-                        if localHeaderOffset == 0xFFFFFFFF { localHeaderOffset = readU64(cd, at: fp); fp += 8 }
-                        break
-                    }
-                    ePos += 4 + size
-                }
-            }
-
-            offset = nameStart + nameLen + extraLen + commentLen
-
-            if fileName.hasSuffix("/") { continue }
-            guard isSafeEntryName(fileName) else {
+        for (name, entry) in toc where !name.hasSuffix("/") {
+            guard isSafeEntryName(name) else {
                 LogManager.shared.log("Export", "skipped unsafe zip entry")
                 continue
             }
-
-            // Local File Header を読んで実データの開始オフセット計算
-            do { try fh.seek(toOffset: localHeaderOffset) } catch { continue }
-            guard let localHdr = try? fh.read(upToCount: 30), localHdr.count >= 30 else { continue }
-            let localNameLen = Int(readU16(localHdr, at: 26))
-            let localExtraLen = Int(readU16(localHdr, at: 28))
-            let dataStart = localHeaderOffset + 30 + UInt64(localNameLen) + UInt64(localExtraLen)
-
-            autoreleasepool {
-                // 圧縮データを chunk-wise に inflate しつつ destFH に直接書く
-                // メモリピークは chunk サイズ (256KB) × 2 程度に抑える想定
-                do { try fh.seek(toOffset: dataStart) } catch { return }
-
-                let filePath = destDir.appendingPathComponent(fileName)
-                let fileDir = filePath.deletingLastPathComponent()
-                try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
+            let ok: Bool = autoreleasepool {
+                guard let dataStart = ExternalCortexZipReader.dataOffset(of: entry, in: fh),
+                      (try? fh.seek(toOffset: dataStart)) != nil else { return false }
+                let filePath = destDir.appendingPathComponent(name)
+                try? FileManager.default.createDirectory(at: filePath.deletingLastPathComponent(), withIntermediateDirectories: true)
                 FileManager.default.createFile(atPath: filePath.path, contents: nil)
-                guard let destFH = try? FileHandle(forWritingTo: filePath) else { return }
+                guard let destFH = try? FileHandle(forWritingTo: filePath) else { return false }
                 defer { try? destFH.close() }
-
-                let ok = streamInflateEntry(
-                    sourceFH: fh,
-                    destFH: destFH,
-                    compSize: compSize,
-                    uncompSize: uncompSize,
-                    compMethod: compMethod
+                return streamInflateEntry(
+                    sourceFH: fh, destFH: destFH, compSize: entry.compressedSize,
+                    uncompSize: entry.uncompressedSize, compMethod: Int(entry.method)
                 )
-                if !ok {
-                    try? FileManager.default.removeItem(at: filePath)
-                    LogManager.shared.log("Export", "inflate failed: \(fileName) comp=\(compSize) uncomp=\(uncompSize)")
-                    return
-                }
-                extractedCount += 1
-                if extractedCount % 50 == 0 {
-                    LogManager.shared.log("Export", "progress \(extractedCount)/\(totalEntries)")
-                }
             }
+            guard ok else {
+                LogManager.shared.log("Export", "import stopped: \(name) could not be unpacked")
+                return false
+            }
+            extractedCount += 1
         }
-
-        LogManager.shared.log("Export", "streaming extracted \(extractedCount)/\(totalEntries) files")
+        LogManager.shared.log("Export", "extracted \(extractedCount) files")
         return extractedCount > 0
-    }
-
-    // Data 版 (subdata/read 結果は 0-indexed 新規 Data)
-    private static func readU16(_ data: Data, at offset: Int) -> UInt16 {
-        let s = data.startIndex
-        return UInt16(data[s + offset]) | (UInt16(data[s + offset + 1]) << 8)
-    }
-    private static func readU32(_ data: Data, at offset: Int) -> UInt32 {
-        let s = data.startIndex
-        return UInt32(data[s + offset]) | (UInt32(data[s + offset + 1]) << 8)
-             | (UInt32(data[s + offset + 2]) << 16) | (UInt32(data[s + offset + 3]) << 24)
-    }
-    private static func readU64(_ data: Data, at offset: Int) -> UInt64 {
-        var r: UInt64 = 0
-        let s = data.startIndex
-        for k in 0..<8 { r |= UInt64(data[s + offset + k]) << (k * 8) }
-        return r
     }
 
     // MARK: - Chunk-wise inflate (1エントリ分、メモリピーク抑制)
@@ -451,120 +310,7 @@ nonisolated enum GalleryExporter {
             }
         }
 
-        if totalWritten != uncompSize {
-            LogManager.shared.log("Export", "inflate size mismatch expected=\(uncompSize) got=\(totalWritten)")
-        }
-        return totalWritten > 0
-    }
-
-    // MARK: - ZIP手動展開（旧版、小ファイル互換用だが extractZipStreaming に統一）
-
-    private static func extractZipManually(zipData: Data, to destDir: URL) -> Bool {
-        // ZIP End of Central Directory を探す
-        let bytes = [UInt8](zipData)
-        guard bytes.count > 22 else { return false }
-
-        // EOCDシグネチャ 0x06054b50 を末尾から探す
-        var eocdOffset = -1
-        for i in stride(from: bytes.count - 22, through: max(0, bytes.count - 65536), by: -1) {
-            if bytes[i] == 0x50 && bytes[i+1] == 0x4b && bytes[i+2] == 0x05 && bytes[i+3] == 0x06 {
-                eocdOffset = i
-                break
-            }
-        }
-        guard eocdOffset >= 0 else { return false }
-
-        let centralDirOffset = Int(readUInt32(bytes, at: eocdOffset + 16))
-        let totalEntries = Int(readUInt16(bytes, at: eocdOffset + 10))
-
-        var offset = centralDirOffset
-        var extractedCount = 0
-
-        for _ in 0..<totalEntries {
-            guard offset + 46 <= bytes.count else { break }
-            // Central Directory Header: 0x02014b50
-            guard bytes[offset] == 0x50 && bytes[offset+1] == 0x4b && bytes[offset+2] == 0x01 && bytes[offset+3] == 0x02 else { break }
-
-            let compMethod = Int(readUInt16(bytes, at: offset + 10))
-            let compSize = Int(readUInt32(bytes, at: offset + 20))
-            let uncompSize = Int(readUInt32(bytes, at: offset + 24))
-            let nameLen = Int(readUInt16(bytes, at: offset + 28))
-            let extraLen = Int(readUInt16(bytes, at: offset + 30))
-            let commentLen = Int(readUInt16(bytes, at: offset + 32))
-            let localHeaderOffset = Int(readUInt32(bytes, at: offset + 42))
-
-            let nameBytes = Array(bytes[(offset+46)..<(offset+46+nameLen)])
-            let fileName = String(bytes: nameBytes, encoding: .utf8) ?? ""
-
-            offset += 46 + nameLen + extraLen + commentLen
-
-            // ディレクトリはスキップ
-            if fileName.hasSuffix("/") { continue }
-            guard isSafeEntryName(fileName) else { continue }
-
-            // Local File Headerからデータを読む
-            let localOffset = localHeaderOffset
-            guard localOffset + 30 <= bytes.count else { continue }
-            let localNameLen = Int(readUInt16(bytes, at: localOffset + 26))
-            let localExtraLen = Int(readUInt16(bytes, at: localOffset + 28))
-            let dataStart = localOffset + 30 + localNameLen + localExtraLen
-            guard dataStart + compSize <= bytes.count else { continue }
-
-            let compData = Data(bytes[dataStart..<(dataStart + compSize)])
-
-            let fileData: Data
-            if compMethod == 0 {
-                // Stored (無圧縮)
-                fileData = compData
-            } else if compMethod == 8 {
-                // Deflate
-                guard let decompressed = decompressDeflate(compData, expectedSize: uncompSize) else { continue }
-                fileData = decompressed
-            } else {
-                continue // 未サポートの圧縮方式
-            }
-
-            // ファイルを書き出し
-            let filePath = destDir.appendingPathComponent(fileName)
-            let fileDir = filePath.deletingLastPathComponent()
-            try? FileManager.default.createDirectory(at: fileDir, withIntermediateDirectories: true)
-            try? fileData.write(to: filePath)
-            extractedCount += 1
-        }
-
-        LogManager.shared.log("Export", "extracted \(extractedCount) files from zip")
-        return extractedCount > 0
-    }
-
-    private static func decompressDeflate(_ data: Data, expectedSize: Int) -> Data? {
-        // zlib raw deflate decompression
-        var destBuffer = [UInt8](repeating: 0, count: expectedSize)
-        var sourceBuffer = [UInt8](data)
-        var destLen = UInt(expectedSize)
-        var sourceLen = UInt(data.count)
-
-        // -15 = raw deflate (no header)
-        var stream = z_stream()
-        stream.next_in = UnsafeMutablePointer(mutating: sourceBuffer)
-        stream.avail_in = UInt32(sourceLen)
-        stream.next_out = UnsafeMutablePointer(mutating: &destBuffer)
-        stream.avail_out = UInt32(destLen)
-
-        guard inflateInit2_(&stream, -15, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else { return nil }
-        defer { inflateEnd(&stream) }
-
-        let result = inflate(&stream, Z_FINISH)
-        guard result == Z_STREAM_END || result == Z_OK else { return nil }
-
-        return Data(destBuffer.prefix(Int(stream.total_out)))
-    }
-
-    private static func readUInt16(_ bytes: [UInt8], at offset: Int) -> UInt16 {
-        UInt16(bytes[offset]) | (UInt16(bytes[offset+1]) << 8)
-    }
-
-    private static func readUInt32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        UInt32(bytes[offset]) | (UInt32(bytes[offset+1]) << 8) | (UInt32(bytes[offset+2]) << 16) | (UInt32(bytes[offset+3]) << 24)
+        return totalWritten == uncompSize
     }
 
     // MARK: - 展開済みフォルダ登録
@@ -606,14 +352,27 @@ nonisolated enum GalleryExporter {
             return nil
         }
 
-        // DownloadManagerのダウンロードディレクトリにコピー
+        guard onMain({ !DownloadManager.shared.isDownloading(gid: meta.gid) }) else {
+            LogManager.shared.log("Export", "import: gid=\(meta.gid) is downloading")
+            try? fm.removeItem(at: tempDir)
+            return nil
+        }
+
+        // Bring the new copy next to the old one first, then swap: the old one stays until the new one is whole.
         let destDir = galleryDirectory(gid: meta.gid)
-        try? fm.removeItem(at: destDir) // 既存があれば上書き
-        try? fm.createDirectory(at: destDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let newDir = destDir.deletingLastPathComponent().appendingPathComponent("\(meta.gid).importing", isDirectory: true)
         do {
-            try fm.copyItem(at: sourceDir, to: destDir)
+            try fm.createDirectory(at: destDir.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? fm.removeItem(at: newDir)
+            try fm.moveItem(at: sourceDir, to: newDir)
+            if fm.fileExists(atPath: destDir.path) {
+                _ = try fm.replaceItemAt(destDir, withItemAt: newDir)
+            } else {
+                try fm.moveItem(at: newDir, to: destDir)
+            }
         } catch {
             LogManager.shared.log("Export", "import: copy failed: \(error)")
+            try? fm.removeItem(at: newDir)
             try? fm.removeItem(at: tempDir)
             return nil
         }
@@ -623,6 +382,7 @@ nonisolated enum GalleryExporter {
         // main 同期ホップで解消 (A2-c 挙動修正。登録完了後に return する順序は維持)。
         onMain {
             let dm = DownloadManager.shared
+            dm.clearRecentlyDeleted(gid: meta.gid)
             dm.downloads[meta.gid] = meta
             dm.lastImportedGid = meta.gid
         }

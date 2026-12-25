@@ -508,7 +508,7 @@ class ReaderViewModel: ObservableObject {
         Task.detached(priority: .utility) {
             let path = urlCacheDir().appendingPathComponent("\(gid)_resolved.json")
             let dict = urls.mapValues(\.absoluteString)
-            if let data = try? JSONEncoder().encode(dict) { try? data.write(to: path) }
+            if let data = try? JSONEncoder().encode(dict) { try? data.write(to: path, options: .atomic) }
         }
     }
 
@@ -525,7 +525,7 @@ class ReaderViewModel: ObservableObject {
         Task.detached(priority: .utility) {
             let path = urlCacheDir().appendingPathComponent("\(gid).json")
             let strings = urls.map(\.absoluteString)
-            if let data = try? JSONEncoder().encode(strings) { try? data.write(to: path) }
+            if let data = try? JSONEncoder().encode(strings) { try? data.write(to: path, options: .atomic) }
         }
     }
 

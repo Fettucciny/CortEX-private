@@ -44,16 +44,20 @@ nonisolated enum NhentaiCookieManager: Sendable {
         #else
         guard let data = value.data(using: .utf8) else { return }
         let query: [String: Any] = baseQuery(key: key)
-        let update: [String: Any] = [kSecValueData as String: data]
+        // readable while the phone is locked, like the E-Hentai items (background downloads, login backup)
+        let access = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let update: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: access]
         var status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
         if status == errSecItemNotFound {
             var newItem = query
             newItem[kSecValueData as String] = data
+            newItem[kSecAttrAccessible as String] = access
             status = SecItemAdd(newItem as CFDictionary, nil)
         } else if status != errSecSuccess {
             SecItemDelete(query as CFDictionary)
             var newItem = query
             newItem[kSecValueData as String] = data
+            newItem[kSecAttrAccessible as String] = access
             SecItemAdd(newItem as CFDictionary, nil)
         }
         #endif

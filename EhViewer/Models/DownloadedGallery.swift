@@ -40,6 +40,13 @@ struct DownloadedGallery: Codable, Identifiable, Sendable {
     /// nil = 旧 .cortex (export 時 metadata 未保存) or non-external、source server 詳細表示不可。
     var originalGid: Int? = nil
 
+    /// Whether a finished E-Hentai download counts as complete. Pages the server can't deliver after the retries
+    /// don't hold it back, but a run that stopped early (image limit, Stop, no connection) does.
+    nonisolated static func countsAsComplete(done: Int, expected: Int, stoppedEarly: Bool) -> Bool {
+        guard expected > 0, done > 0 else { return false }
+        return done >= expected || !stoppedEarly
+    }
+
     var id: Int { gid }
     nonisolated var directoryName: String { "\(gid)" }
     var isNhentai: Bool { source == "nhentai" || token.hasPrefix("nh") }

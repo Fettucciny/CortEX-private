@@ -552,8 +552,7 @@ struct FavoritesView: View {
                     galleries.append(g)
                 }
                 if (i + 1) % 10 == 0 || i == ids.count - 1 {
-                    nhFavorites = galleries
-                    nhFavCache.save(galleries)
+                    nhFavorites = galleries  // saved below, once the list is whole
                 }
             }
 

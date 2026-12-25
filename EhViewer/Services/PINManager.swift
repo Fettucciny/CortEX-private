@@ -7,16 +7,30 @@ import Combine
 final class PINManager: ObservableObject {
     static let shared = PINManager()
 
-    @Published var isLocked = false
-    @Published var failedAttempts = 0
-    @Published var lockoutEndTime: Date?
+    // kept across launches: restarting the app must not give three more tries
+    @Published var failedAttempts = UserDefaults.standard.integer(forKey: UDKey.pinFailedAttempts) {
+        didSet { UserDefaults.standard.set(failedAttempts, forKey: UDKey.pinFailedAttempts) }
+    }
+    @Published var lockoutEndTime = UserDefaults.standard.object(forKey: UDKey.pinLockoutEnd) as? Date {
+        didSet { UserDefaults.standard.set(lockoutEndTime, forKey: UDKey.pinLockoutEnd) }
+    }
 
     private let keychainKey = "ehviewer_pin_code"
     private let maxAttempts = 3
     private let lockoutDuration: TimeInterval = 30
 
+    private init() {
+        if hasPIN { UserDefaults.standard.set(true, forKey: UDKey.pinWasSet) }
+    }
+
     var hasPIN: Bool {
         loadPIN() != nil
+    }
+
+    /// A PIN was set but iOS dropped it (the keychain goes when the app is re-signed under another team).
+    /// The app stays locked, with the iPhone passcode instead (BiometricAuth.useBackup).
+    var isPINLost: Bool {
+        !hasPIN && UserDefaults.standard.bool(forKey: UDKey.pinWasSet)
     }
 
     var isLockedOut: Bool {
@@ -33,11 +47,14 @@ final class PINManager: ObservableObject {
 
     func setPIN(_ pin: String) -> Bool {
         guard pin.count == 4, pin.allSatisfy(\.isNumber) else { return false }
-        return savePIN(pin)
+        guard savePIN(pin) else { return false }
+        UserDefaults.standard.set(true, forKey: UDKey.pinWasSet)
+        return true
     }
 
     func removePIN() {
         deletePIN()
+        UserDefaults.standard.removeObject(forKey: UDKey.pinWasSet)
         failedAttempts = 0
         lockoutEndTime = nil
     }

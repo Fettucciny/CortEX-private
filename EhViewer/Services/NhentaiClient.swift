@@ -288,7 +288,7 @@ nonisolated enum NhentaiClient {
                 searchQuery = "\"\(searchQuery)\""
                 clientFilter = trimmed.lowercased()
             }
-            let encoded = searchQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? searchQuery
+            let encoded = searchQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? searchQuery
             urlString = "https://nhentai.net/api/v2/search?query=\(encoded)&page=\(page)"
         } else {
             // 空クエリ + sort あり (人気順など)。
@@ -356,7 +356,20 @@ nonisolated enum NhentaiClient {
     /// 例: 638831 -> ("i7", "t7")
     /// 並行 read/write によるメモリ破壊防止のため必ず cdnCacheLock 経由のヘルパーで触る
     nonisolated(unsafe) private static var cdnCache: [Int: (image: String, thumb: String)] = [:]
+    /// galleries whose lookup failed, and when: not asked again for 5 minutes (it was once per page)
+    nonisolated(unsafe) private static var cdnMissAt: [Int: Date] = [:]
     nonisolated(unsafe) private static let cdnCacheLock = NSLock()
+
+    nonisolated private static func cdnLookupFailedRecently(galleryId: Int) -> Bool {
+        cdnCacheLock.lock(); defer { cdnCacheLock.unlock() }
+        guard let at = cdnMissAt[galleryId] else { return false }
+        return Date().timeIntervalSince(at) < 300
+    }
+
+    nonisolated private static func setCDNMiss(galleryId: Int) {
+        cdnCacheLock.lock(); defer { cdnCacheLock.unlock() }
+        cdnMissAt[galleryId] = Date()
+    }
 
     nonisolated private static func cachedCDN(galleryId: Int) -> (image: String, thumb: String)? {
         cdnCacheLock.lock(); defer { cdnCacheLock.unlock() }
@@ -376,6 +389,8 @@ nonisolated enum NhentaiClient {
         guard galleryId > 0 else { return nil }
         // キャッシュ確認
         if let cached = cachedCDN(galleryId: galleryId) { return cached }
+        if cdnLookupFailedRecently(galleryId: galleryId) { return nil }
+        defer { if cachedCDN(galleryId: galleryId) == nil { setCDNMiss(galleryId: galleryId) } }
 
         let pageURL = URL(string: "https://nhentai.net/g/\(galleryId)/1/")!
         let request = buildRequest(url: pageURL)

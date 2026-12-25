@@ -8,14 +8,14 @@ final class WishlistStore: ObservableObject {
 
     @Published private(set) var items: [WishlistItem] = []
 
-    struct WishlistItem: Codable, Identifiable {
+    nonisolated struct WishlistItem: Codable, Identifiable, Sendable {
         let id: UUID
         var title: String
         var author: String?
         var isbn: String?
         var source: Source
         var addedDate: Date
-        enum Source: String, Codable { case isbn, manual, ocr }
+        enum Source: String, Codable, Sendable { case isbn, manual, ocr }
     }
 
     private let fileURL: URL = {
@@ -44,14 +44,13 @@ final class WishlistStore: ObservableObject {
         save()
     }
 
+    func clearAll() {
+        items.removeAll()
+        save()
+    }
+
     private func save() {
-        let snapshot = items
-        let url = fileURL
-        Task.detached(priority: .utility) {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: url)
-            }
-        }
+        DiskWriter.save(items, to: fileURL)
     }
 
     private func load() {

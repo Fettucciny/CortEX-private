@@ -61,16 +61,6 @@ private enum HistoryOps {
         return decoded
     }
 
-    static func save<E: Encodable & Sendable>(_ entries: [E], to url: URL) {
-        // snapshot を値コピーで捕捉してから detach (A2-b 由来、main 側 mutate と非競合)
-        let snapshot = entries
-        Task.detached(priority: .utility) {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: url)
-            }
-        }
-    }
-
     /// 既存なら viewedDate/lastReadPage を更新 + 型固有フィールドを updateExisting で反映して
     /// 先頭へ移動、無ければ makeNew を先頭挿入。上限超過は古い順に切り詰め。
     static func upsert<E: HistoryRecordable>(
@@ -158,13 +148,13 @@ class HistoryManager: ObservableObject {
             },
             updateExisting: { $0.title = gallery.title; $0.coverURL = gallery.coverURL }
         )
-        HistoryOps.save(entries, to: filePath)
+        DiskWriter.save(entries, to: filePath)
     }
 
     /// リーダーでページが進んだときに最終ページを更新
     func updateLastPage(gid: Int, page: Int) {
         if HistoryOps.updateLastPage(in: &entries, id: gid, page: page) {
-            HistoryOps.save(entries, to: filePath)
+            DiskWriter.save(entries, to: filePath)
         }
     }
 
@@ -176,20 +166,20 @@ class HistoryManager: ObservableObject {
             makeNew: { NhHistoryEntry(gallery: gallery, lastReadPage: page, viewedDate: Date()) },
             updateExisting: { $0.gallery = gallery }
         )
-        HistoryOps.save(nhEntries, to: nhFilePath)
+        DiskWriter.save(nhEntries, to: nhFilePath)
     }
 
     func updateLastPageNh(id: Int, page: Int) {
         if HistoryOps.updateLastPage(in: &nhEntries, id: id, page: page) {
-            HistoryOps.save(nhEntries, to: nhFilePath)
+            DiskWriter.save(nhEntries, to: nhFilePath)
         }
     }
 
     func clearAll() {
         entries.removeAll()
         nhEntries.removeAll()
-        HistoryOps.save(entries, to: filePath)
-        HistoryOps.save(nhEntries, to: nhFilePath)
+        DiskWriter.save(entries, to: filePath)
+        DiskWriter.save(nhEntries, to: nhFilePath)
     }
 
     func toGallery(_ entry: HistoryEntry) -> Gallery {

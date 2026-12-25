@@ -37,7 +37,7 @@ final class EhClient: Sendable {
         var queryItems: [String] = []
 
         if let query = searchQuery, !query.isEmpty {
-            queryItems.append("f_search=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)")
+            queryItems.append("f_search=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? query)")
         }
         if let cats = categoryFilter {
             queryItems.append("f_cats=\(cats)")
@@ -485,8 +485,8 @@ final class EhClient: Sendable {
         LogManager.shared.log("Favorite", "POST \(urlString) cookie=\(cookie.count)chars")
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-        let body = String(data: data.prefix(200), encoding: .utf8) ?? "(binary)"
-        LogManager.shared.log("Favorite", "response: status=\(status) body=\(body.prefix(150))")
+        LogManager.shared.log("Favorite", "response: status=\(status) \(data.count)B")
+        try Self.checkFavoriteReply(data, response)
     }
 
     nonisolated func removeFavorite(host: GalleryHost, gid: Int, token: String) async throws {
@@ -498,7 +498,19 @@ final class EhClient: Sendable {
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(Self.buildCookieHeader(for: host), forHTTPHeaderField: "Cookie")
         request.httpBody = "favcat=favdel&favnote=&apply=Apply+Changes&update=1".data(using: .utf8)
-        let _ = try await session.data(for: request)
+        let (data, response) = try await session.data(for: request)
+        try Self.checkFavoriteReply(data, response)
+    }
+
+    /// Without a login the site answers 200 too, but with its login page
+    nonisolated private static func checkFavoriteReply(_ data: Data, _ response: URLResponse) throws {
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { throw EhError.parseFailed }
+        let html = String(decoding: data, as: UTF8.self)
+        let blank = http.url?.host?.hasSuffix("exhentai.org") == true && html.isEmpty  // ExHentai's answer without a login
+        if blank || http.url?.lastPathComponent != "gallerypopups.php" || html.contains("requires you to log on") {
+            throw EhError.notLoggedIn
+        }
+        if html.contains("temporarily banned") { throw EhError.banned(remaining: extractBanRemaining(from: data)) }
     }
 
     // MARK: - Cookie Header
@@ -741,6 +753,11 @@ final class EhClient: Sendable {
         LogManager.shared.log("EhBan", "topPage status=\(status) size=\(data.count)")
         return Self.extractBanRemaining(from: data)
     }
+}
+
+extension CharacterSet {
+    /// For one value in a query: `.urlQueryAllowed` leaves & and + alone, which split the query or become a space
+    nonisolated static let urlQueryValue = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=#"))
 }
 
 enum EhError: LocalizedError, Sendable, Equatable {

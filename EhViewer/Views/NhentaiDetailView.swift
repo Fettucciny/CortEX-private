@@ -277,7 +277,7 @@ struct NhentaiDetailView: View {
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
                                         }
                                         Button {
-                                            let query = "\(tag.name) Animecharacter Age".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tag.name
+                                            let query = "\(tag.name) Animecharacter Age".addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? tag.name
                                             if let url = URL(string: "https://www.google.com/search?q=\(query)") {
                                                 cortexSearchURL = url
                                             }

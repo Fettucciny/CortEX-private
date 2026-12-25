@@ -465,7 +465,7 @@ struct GalleryDetailView: View {
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
                                         }
                                         Button {
-                                            let query = "\(tag) Animecharacter Age".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? tag
+                                            let query = "\(tag) Animecharacter Age".addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? tag
                                             if let url = URL(string: "https://www.google.com/search?q=\(query)") {
                                                 cortexSearchURL = url
                                             }
@@ -813,7 +813,7 @@ struct GalleryDetailView: View {
         let query = NhentaiClient.buildSearchQuery(from: gallery.title)
         guard !query.isEmpty else { return }
         #if canImport(UIKit)
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? query
         if let url = URL(string: "https://nyahentai.one/?s=\(encoded)") {
             UIApplication.shared.open(url)
         }
@@ -826,7 +826,7 @@ struct GalleryDetailView: View {
         #if canImport(UIKit)
         // hitomi.laは window.location.search をdecodeURIComponentして検索する
         // URL形式: https://hitomi.la/search.html?クエリ（s=なし、?直後にクエリ）
-        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? query
         if let url = URL(string: "https://hitomi.la/search.html?\(encoded)") {
             UIApplication.shared.open(url)
         }

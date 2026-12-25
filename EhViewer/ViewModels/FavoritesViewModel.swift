@@ -152,29 +152,26 @@ class FavoritesViewModel: ObservableObject {
             //    （お気に入りから外されたケース。ただし2ページ目以降のものは残す）
             let firstPageSize = serverFirst.count
             if firstPageSize > 0 && merged.count > firstPageSize {
-                // キャッシュの先頭firstPageSize件の中で、サーバーにないものを削除
-                var cleaned: [Gallery] = []
-                for (i, g) in merged.enumerated() {
-                    if i < firstPageSize + newItems.count {
-                        // 先頭エリア: サーバーにあるものだけ残す
-                        // (直近ローカル登録はサーバ反映ラグで1ページ目に未出現でも消さない)
-                        if serverGids.contains(g.gid) || i >= firstPageSize || isProtectedLocalAdd(g.gid) {
-                            cleaned.append(g)
-                        }
-                    } else {
-                        // 後方: そのまま残す
-                        cleaned.append(g)
+                // Missing from the first page can also mean "further down" (the site can sort by gallery date),
+                // so ask about each work before dropping it. A few per refresh; on any doubt it stays.
+                let suspects = merged.prefix(firstPageSize)
+                    .filter { !serverGids.contains($0.gid) && !isProtectedLocalAdd($0.gid) }
+                var removedGids = Set<Int>()
+                for g in suspects.prefix(5) {
+                    if let detail = try? await client.fetchGalleryDetail(host: host, gallery: g), !detail.isFavorited {
+                        removedGids.insert(g.gid)
                     }
                 }
-                merged = cleaned
+                merged.removeAll { removedGids.contains($0.gid) }
             }
 
             // ファイル側にしか無い gid (前回 save 以降に詳細/リーダーから登録された分) を
             // cache.save(メモリ) の丸上書きで喪失させない (2026-07-02 lost-update 対策)。
             // load はフルデコードで main を 100ms 級に塞ぐため detached で行う。
             let fileList = await Task.detached { FavoritesCache.shared.load() }.value
-            let mergedGids = Set(merged.map { $0.gid })
-            let fileOnly = fileList.filter { !mergedGids.contains($0.gid) }
+            // compared with the list from before the clean-up above, or the works it removed would come back
+            let knownGids = cachedGids.union(serverGids)
+            let fileOnly = fileList.filter { !knownGids.contains($0.gid) }
             if !fileOnly.isEmpty {
                 merged.insert(contentsOf: fileOnly, at: 0)
                 LogManager.shared.log("Favorite", "refresh: file-only \(fileOnly.count) 件を復元 (lost-update 防止)")

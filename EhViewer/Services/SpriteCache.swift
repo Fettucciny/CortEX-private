@@ -87,7 +87,7 @@ final class SpriteCache {
                   let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { return }
             #endif
             let path = Self.spriteDir.appendingPathComponent(Self.hashName(url.absoluteString))
-            try? data.write(to: path)
+            try? data.write(to: path, options: .atomic)
         }
     }
 
@@ -125,7 +125,7 @@ final class SpriteCache {
                   let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85]) else { return }
             #endif
             let path = Self.croppedDir.appendingPathComponent(Self.hashName(key))
-            try? data.write(to: path)
+            try? data.write(to: path, options: .atomic)
         }
     }
 }

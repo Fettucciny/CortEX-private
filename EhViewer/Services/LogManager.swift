@@ -35,7 +35,8 @@ final class LogManager: ObservableObject {
     private let maxEntries = 1000
     /// 初回ログ判定。nonisolated な log() から無保護アクセス (従来の暗黙時代と同じ。
     /// 最悪でも Device/Build 行の重複出力どまりなので許容)
-    nonisolated(unsafe) private var deviceInfoLogged = false
+    nonisolated(unsafe) private var oldFilesChecked = false
+    nonisolated(unsafe) private var headerLogged = false
 
     /// ファイル書き出し用キュー + パス
     private let fileQueue = DispatchQueue(label: "logmanager.file", qos: .utility)
@@ -107,20 +108,26 @@ final class LogManager: ObservableObject {
         // Favorites / login trace is always kept (shown under Favorites → Sync log), even with debug logging off
         SyncDiagnostics.record(category, message)
         // 初回ログ時に端末情報 + ビルドタグを先に出力
-        if !deviceInfoLogged {
-            deviceInfoLogged = true
+        // The file is visible in the Files app and holds searches and titles: written only with logging on.
+        let enabled = isEnabled
+        if !oldFilesChecked {
+            oldFilesChecked = true
+            if !enabled { deleteFiles() }
+        }
+        guard enabled else { return }
+
+        if !headerLogged {
+            headerLogged = true
             let sig = Self.deviceSignature
             print("[Device] \(sig)")
             print("[Build] \(BuildInfo.tag)")
             appendToFile("[Device] \(sig)")
             appendToFile("[Build] \(BuildInfo.tag)")
-            if isEnabled {
-                let dev = LogEntry(timestamp: Date(), category: "Device", message: sig)
-                let build = LogEntry(timestamp: Date(), category: "Build", message: BuildInfo.tag)
-                DispatchQueue.main.async {
-                    self.logs.append(dev)
-                    self.logs.append(build)
-                }
+            let dev = LogEntry(timestamp: Date(), category: "Device", message: sig)
+            let build = LogEntry(timestamp: Date(), category: "Build", message: BuildInfo.tag)
+            DispatchQueue.main.async {
+                self.logs.append(dev)
+                self.logs.append(build)
             }
         }
         // per-line の print() は廃止 (2026-06-10): 実機の stdout は OS ログパイプ同期書込で
@@ -129,8 +136,6 @@ final class LogManager: ObservableObject {
         // print("[\(category)] \(message)")
         let timeStr = Self.timeFormatter.string(from: Date())
         appendToFile("[\(timeStr)] [\(category)] \(message)")
-
-        guard isEnabled else { return }
 
         let entry = LogEntry(timestamp: Date(), category: category, message: message)
         DispatchQueue.main.async {
@@ -143,6 +148,15 @@ final class LogManager: ObservableObject {
 
     func clear() {
         logs.removeAll()
+    }
+
+    nonisolated func deleteFiles() {
+        fileQueue.async {
+            let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            for name in ["ehviewer.log", "ehviewer.prev.log", "ehviewer.log.old"] {
+                try? FileManager.default.removeItem(at: docs.appendingPathComponent(name))
+            }
+        }
     }
 
     // MARK: - Frame Drop Monitor

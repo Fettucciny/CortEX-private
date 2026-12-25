@@ -460,7 +460,6 @@ final class AnimatedSourceImageView: UIImageView {
         if window == nil {
             if elapsed > 2.0 {
                 LogManager.shared.log("Anim", "ZOMBIE displayLink self-stop \(diagTag) elapsed=\(String(format: "%.1f", elapsed))s (window=nil)")
-                ShikigamiEngine.shared.keihoCustom("ZOMBIE \(diagTag) \(Int(elapsed))s")
                 stopLink()
             }
             return

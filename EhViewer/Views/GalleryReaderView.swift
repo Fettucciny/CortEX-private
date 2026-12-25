@@ -223,7 +223,6 @@ struct GalleryReaderView: View {
         }
         .task {
             // 既読確定の保険 (主フックは詳細画面。プレビュー等リーダー直行経路用)。冪等。
-            ShikigamiEngine.shared.currentScreen = "R:\(route.rawValue)"
             LogManager.shared.log("Route", "ROUTE \(route.rawValue) reader=EH inst=\(diagInstance) gid=\(gallery.gid) dirSetting=\(userReaderDirection)")
             ReadHistoryStore.shared.markAsRead(site: .eh, gid: gallery.gid)
 
@@ -516,10 +515,8 @@ struct GalleryReaderView: View {
             if viewModel.currentIndex != page { viewModel.currentIndex = page }
         }
         .onAppear {
-                ShikigamiEngine.shared.currentScreen = "Reader-EH"
             horizontalPage = viewModel.initialPage
         }
-        .onDisappear { ShikigamiEngine.shared.clearScreen("Reader-EH") }
     }
 
     // MARK: - 縦スクロールリーダー

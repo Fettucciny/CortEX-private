@@ -53,9 +53,15 @@ jobs:
             xcodebuild -downloadComponent MetalToolchain
           fi
 
+      - name: Tests
+        run: |
+          xcrun swiftc -swift-version 5 -default-isolation MainActor -o "$RUNNER_TEMP/tests" tests/main.swift \
+            EhViewer/Models/Gallery.swift EhViewer/Models/DownloadedGallery.swift \
+            EhViewer/Services/HTMLParser.swift EhViewer/Services/ExternalCortexZipReader.swift
+          "$RUNNER_TEMP/tests"
+
       - name: Build (no code signing)
         run: |
-          set -o pipefail
           xcodebuild \
             -project EhViewer.xcodeproj \
             -scheme EhViewer \
@@ -69,9 +75,9 @@ jobs:
             DEVELOPMENT_TEAM="" \
             MARKETING_VERSION="1.0.${{ github.run_number }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            build | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
-          # xcodebuild can fail after copying resources, so check for the actual binary
-          test -f build/Build/Products/Release-iphoneos/EhViewer.app/EhViewer || { grep -E "error:" build.log | head -40; exit 1; }
+            build > build.log 2>&1 || { grep -E "error:" build.log | head -40; tail -5 build.log; exit 1; }
+          # any failed part stops here (a broken widget used to be published); and check for the actual binary
+          test -f build/Build/Products/Release-iphoneos/EhViewer.app/EhViewer
 
       - name: Package IPA
         run: |

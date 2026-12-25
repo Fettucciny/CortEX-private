@@ -137,7 +137,7 @@ class GalleryListViewModel: ObservableObject {
         Task.detached(priority: .utility) {
             let path = cacheDir().appendingPathComponent("\(key).json")
             if let data = try? JSONEncoder().encode(galleries) {
-                try? data.write(to: path)
+                try? data.write(to: path, options: .atomic)
             }
         }
     }

@@ -353,7 +353,6 @@ struct LocalReaderView: View {
         .onChange(of: storedDenoise) { _, _ in reprocessVisiblePages() }
         .onChange(of: storedNoFilter) { _, _ in reprocessVisiblePages() }
         .onAppear {
-                ShikigamiEngine.shared.currentScreen = "Reader-Local"
             if isLiveDownload {
                 scanAvailablePages()
                 startPageCheckTimer()
@@ -372,7 +371,6 @@ struct LocalReaderView: View {
             }
         }
         .task {
-            ShikigamiEngine.shared.currentScreen = "R:\(route.rawValue)"
             LogManager.shared.log("Route", "ROUTE \(route.rawValue) reader=Local gid=\(meta.gid) pages=\(meta.pageCount) dirSetting=\(readerDirection) forced=\(forcedDirection.map(String.init) ?? "nil")")
             await resolveReaderMode()
         }
@@ -392,7 +390,6 @@ struct LocalReaderView: View {
             resolvedDirection = (mode == .horizontal) ? 1 : 0
         }
         .onDisappear {
-            ShikigamiEngine.shared.clearScreen("Reader-Local")
             pageCheckTimer?.invalidate()
             pageCheckTimer = nil
             // reader close 時にこの reader 配下の再生を全停止 + 全 animated source cache 解放。

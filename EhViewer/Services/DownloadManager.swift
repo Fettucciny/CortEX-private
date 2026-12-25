@@ -143,10 +143,15 @@ class DownloadManager: ObservableObject {
             activeDownloads[gid]?.isCancelled = true
             bg.cancelAllTasks(for: gid, session: bg.nhSession)
             bg.cancelAllTasks(for: gid, session: bg.ehSession)
+            bg.finishStream(for: gid)
         }
         Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
             guard let self = self else { return }
+            // the old runs take themselves off the list when they end: starting before that would run two at once
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if gidsToRestart.allSatisfy({ self.activeDownloads[$0] == nil }) { break }
+            }
             for gid in gidsToRestart {
                 self.activeDownloads.removeValue(forKey: gid)
             }
@@ -328,6 +333,7 @@ class DownloadManager: ObservableObject {
             return
         }
         LogManager.shared.log("Download", "retryMissingPages: gid=\(gid) missing=\(missingCount)")
+        recentlyDeletedGids.remove(gid)  // Stop puts it there
         // isComplete=false + isCancelled=false に戻して resume 対象化
         meta.isComplete = false
         meta.isCancelled = false
@@ -562,34 +568,6 @@ class DownloadManager: ObservableObject {
         return free
     }
 
-    /// チャンク単位でファイルを copy しつつ進捗を通知する。FileManager.copyItem は
-    /// 進捗 API を持たないので、SMB 大容量転送中の rainbow spinner 対策として
-    /// FileHandle ベースの 8MB チャンク write に置換 (2026-04-27 田中)。
-    private static func copyWithProgress(
-        from src: URL,
-        to dst: URL,
-        chunkSize: Int = 8 * 1024 * 1024,
-        progress: @escaping (UInt64) -> Void
-    ) async throws {
-        try await Task.detached(priority: .userInitiated) {
-            let inFile = try FileHandle(forReadingFrom: src)
-            defer { try? inFile.close() }
-            FileManager.default.createFile(atPath: dst.path, contents: nil)
-            let outFile = try FileHandle(forWritingTo: dst)
-            defer { try? outFile.close() }
-
-            var copied: UInt64 = 0
-            while true {
-                try Task.checkCancellation()
-                let chunk = try inFile.read(upToCount: chunkSize) ?? Data()
-                if chunk.isEmpty { break }
-                try outFile.write(contentsOf: chunk)
-                copied += UInt64(chunk.count)
-                progress(copied)
-            }
-        }.value
-    }
-
     /// 田中報告 2026-04-26 fix: 起動時 NAS folder の orphan subdir cleanup。
     /// `<gid>/` subdir があり、対応する `<title>.cortex` が同 folder にあれば
     /// その subdir は staging→ZIP move 時の cleanup 漏れと判定して削除。
@@ -649,7 +627,7 @@ class DownloadManager: ObservableObject {
                 try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             }
             if let data = try? JSONEncoder().encode(meta) {
-                try? data.write(to: url)
+                try? data.write(to: url, options: .atomic)
             }
         }
     }
@@ -757,7 +735,7 @@ class DownloadManager: ObservableObject {
         }
         let img = UIImage(cgImage: cg)
         if let data = img.jpegData(compressionQuality: 0.85) {
-            try? data.write(to: coverPath)
+            try? data.write(to: coverPath, options: .atomic)
             LogManager.shared.log("Download", "generated cover from first page → \(coverPath.lastPathComponent)")
         }
         return img
@@ -786,11 +764,11 @@ class DownloadManager: ObservableObject {
         let needsCover = page == 0 && !fileManager.fileExists(atPath: coverPath.path)
 
         Task.detached(priority: .utility) {
-            try? imageData.write(to: filePath)
+            try? imageData.write(to: filePath, options: .atomic)
 
             // 最初のページをカバー画像としてもコピー
             if needsCover {
-                try? imageData.write(to: coverPath)
+                try? imageData.write(to: coverPath, options: .atomic)
             }
 
             await MainActor.run {
@@ -844,7 +822,7 @@ class DownloadManager: ObservableObject {
         let coverPath = coverFilePath(gid: gid)
         guard !fileManager.fileExists(atPath: coverPath.path) else { return }
         Task.detached(priority: .utility) {
-            try? imageData.write(to: coverPath)
+            try? imageData.write(to: coverPath, options: .atomic)
         }
     }
 
@@ -1056,6 +1034,7 @@ class DownloadManager: ObservableObject {
         }
         // SSD 残量チェック (E-H 側 startDownload と同じ。不足なら DL を開始しない)
         guard ensureSSDSpaceOrAlert(pageCount: gallery.num_pages, gid: gid) else { return }
+        recentlyDeletedGids.remove(gid)  // Stop puts it there
 
         LogManager.shared.log("Download", "startNhentaiDownload: id=\(gallery.id) pages=\(gallery.num_pages) title=\(gallery.displayTitle)")
 
@@ -1127,7 +1106,7 @@ class DownloadManager: ObservableObject {
             let coverPath = coverFilePath(gid: gid)
             if !fileManager.fileExists(atPath: coverPath.path) {
                 if let data = try? await NhentaiClient.fetchCoverImage(galleryId: nhGallery.id, mediaId: nhGallery.media_id, ext: cover.ext) {
-                    try? data.write(to: coverPath)
+                    try? data.write(to: coverPath, options: .atomic)
                 }
             }
         }
@@ -1151,9 +1130,6 @@ class DownloadManager: ObservableObject {
 
         updateProgress(gid: gid, current: state.downloadedSet.count, total: totalPages)
 
-        // Batch enqueue方式: 全ページを background URLSession に一括投入
-        // → アプリsuspend中もiOSが処理継続
-        // → 各完了は AsyncStream で受領してprogress更新
         let stream = BackgroundDownloadManager.shared.makeStream(for: gid)
         // ページごとの候補URL配列（retry用）
         var candidates: [Int: [URL]] = [:]
@@ -1164,7 +1140,7 @@ class DownloadManager: ObservableObject {
         for index in 0..<totalPages {
             if state.downloadedSet.contains(index) { continue }
             let filePath = imageFilePath(gid: gid, page: index)
-            if fileManager.fileExists(atPath: filePath.path) {
+            if fileManager.fileExists(atPath: filePath.path), BackgroundDownloadManager.isValidImageFile(at: filePath) {
                 state.downloadedSet.insert(index)
                 continue
             }
@@ -1183,21 +1159,27 @@ class DownloadManager: ObservableObject {
         updateProgress(gid: gid, current: state.downloadedSet.count, total: totalPages)
         LogManager.shared.log("Download", "nhentai batch enqueue: gid=\(gid) pending=\(candidates.count)")
 
-        // 最初の候補URLをすべて一括enqueue（suspend耐性）
-        for (index, urls) in candidates {
-            guard let firstURL = urls.first else { continue }
-            let filePath = imageFilePath(gid: gid, page: index)
+        // A few pages at a time: a page waiting in URLSession's queue makes no progress, and the stall timer
+        // (SpeedTracker, 5 s) would cancel it.
+        var waiting = candidates.keys.sorted(by: >)  // taken from the end = first page first
+        func enqueueNextPage() {
+            guard let index = waiting.popLast(), let url = candidates[index]?.first else { return }
             BackgroundDownloadManager.shared.enqueue(
-                url: firstURL, gid: gid, pageIndex: index, finalPath: filePath,
+                url: url, gid: gid, pageIndex: index, finalPath: imageFilePath(gid: gid, page: index),
                 session: session, headers: nhHeaders
             )
         }
+        for _ in 0..<6 { enqueueNextPage() }
 
         // 完了ストリームから順次進捗更新
         // ページごとに試行した候補インデックス
         var candidateTriedCount: [Int: Int] = [:]  // index → 試した候補数
         for index in candidates.keys { candidateTriedCount[index] = 1 }  // 既に1回enqueue済み
         var pendingCount = candidates.count
+        // nothing left to download, or stopped meanwhile: no completion would ever arrive
+        if pendingCount == 0 || activeDownloads[gid]?.isCancelled == true {
+            BackgroundDownloadManager.shared.finishStream(for: gid)
+        }
 
         for await completion in stream {
             if activeDownloads[gid]?.isCancelled == true {
@@ -1211,6 +1193,7 @@ class DownloadManager: ObservableObject {
                 addDownloadedBytes(gid: gid, page: index)
                 updateProgress(gid: gid, current: state.downloadedSet.count, total: totalPages)
                 pendingCount -= 1
+                enqueueNextPage()
             } else {
                 // 次の候補URLでretry
                 let tried = candidateTriedCount[index] ?? 0
@@ -1227,11 +1210,13 @@ class DownloadManager: ObservableObject {
                     // 全候補失敗
                     state.failedPages.append((index: index, pageURL: urls.first ?? URL(string: "about:blank")!))
                     pendingCount -= 1
+                    enqueueNextPage()
                 }
             }
             if pendingCount <= 0 { break }
         }
 
+        meta = downloads[gid] ?? meta  // Stop may have changed it since the start
         meta.downloadedPages = Array(state.downloadedSet)
         meta.isComplete = totalPages > 0 && state.downloadedSet.count >= totalPages
         meta.downloadDate = Date()
@@ -1281,60 +1266,6 @@ class DownloadManager: ObservableObject {
         }
     }
 
-    /// nhentai後方DL
-    private func performNhBackward(gid: Int, nhGallery: NhentaiClient.NhGallery) async {
-        guard let state = biDirStates[gid] else { return }
-        let totalPages = state.totalPages
-
-        for index in stride(from: totalPages - 1, through: 0, by: -1) {
-            if state.backwardCancelled || activeDownloads[gid]?.isCancelled == true { break }
-            if state.downloadedSet.contains(index) { continue }
-            let filePath = imageFilePath(gid: gid, page: index)
-            if fileManager.fileExists(atPath: filePath.path) {
-                state.downloadedSet.insert(index)
-                continue
-            }
-            // クラッシュ修正 2026-06-09: 1109行と同型の範囲外。bounds 確認してから取得。
-            let nhPage3 = (index < (state.nhPages?.count ?? 0)) ? state.nhPages?[index] : nil
-            let success = await downloadNhPage(gid: gid, galleryId: state.nhGalleryId, index: index, mediaId: state.nhMediaId ?? "", pageNum: index + 1, ext: nhPage3?.ext ?? "jpg", filePath: filePath, maxRetries: 3)
-            if success {
-                state.downloadedSet.insert(index)
-                addDownloadedBytes(gid: gid, page: index)
-                updateProgress(gid: gid, current: state.downloadedSet.count, total: totalPages)
-            } else {
-                state.failedPages.append((index: index, pageURL: state.allPageURLs[index]))
-            }
-            if state.downloadedSet.count >= totalPages { break }
-        }
-        state.backwardRunning = false
-    }
-
-    /// nhentai単一ページDL（CDN動的解決付きリトライ）
-    private func downloadNhPage(gid: Int, galleryId: Int, index: Int, mediaId: String, pageNum: Int, ext: String, filePath: URL, maxRetries: Int) async -> Bool {
-        // Background URLSessionを使用 → アプリsuspend中もDL継続
-        let urls = await NhentaiClient.candidateImageURLs(galleryId: galleryId, mediaId: mediaId, page: pageNum, ext: ext)
-        for attempt in 1...maxRetries {
-            for url in urls {
-                let ok = await BackgroundDownloadManager.shared.downloadToFile(
-                    url: url,
-                    session: BackgroundDownloadManager.shared.nhSession,
-                    finalPath: filePath,
-                    headers: ["Referer": "https://nhentai.net/"]
-                )
-                if ok, BackgroundDownloadManager.isValidImageFile(at: filePath) {
-                    return true
-                }
-                // 無効ファイル（HTMLなど）は削除して次のCDN試行
-                try? FileManager.default.removeItem(at: filePath)
-            }
-            if attempt < maxRetries {
-                try? await Task.sleep(nanoseconds: UInt64(attempt) * 3_000_000_000)
-            }
-        }
-        LogManager.shared.log("Download", "nhentai page \(index + 1) all CDNs failed after \(maxRetries) attempts")
-        return false
-    }
-
     func cancelDownload(gid: Int) {
         activeDownloads[gid]?.isCancelled = true
         // 永続化: 起動時autoResumeをスキップさせる
@@ -1350,6 +1281,7 @@ class DownloadManager: ObservableObject {
         bg.cancelAllTasks(for: gid, session: bg.nhSession)
         bg.cancelAllTasks(for: gid, session: bg.ehSession)
         bg.cancelAllTasks(for: gid, session: bg.htmlFetchSession)
+        bg.finishStream(for: gid)  // cancelled pages send no completion
         // 田中要望 2026-04-27: cancel = staging も全消去 (partial finalize 防止 + SSD 即解放)
         // 中止 / 削除が動かない bug の root cause: cancel しても staging が残り、
         // performDownload 末端で partial finalize が走って .cortex 化されてしまう。
@@ -1471,6 +1403,7 @@ class DownloadManager: ObservableObject {
         bg.cancelAllTasks(for: gid, session: bg.nhSession)
         bg.cancelAllTasks(for: gid, session: bg.ehSession)
         bg.cancelAllTasks(for: gid, session: bg.htmlFetchSession)
+        bg.finishStream(for: gid)  // cancelled pages send no completion
         // LiveActivity 終了（通知センター/Dynamic Islandから消す）
         endLiveActivity(gid: gid, success: false)
         // in-flight autoSavePage Task が saveMetadata で復活させないようブロック
@@ -1497,6 +1430,8 @@ class DownloadManager: ObservableObject {
         // base path に残っている可能性 (isStaging 切替の race) を念のため
         let metaPath = baseDirectory.appendingPathComponent("\(gid)/metadata.json")
         try? fileManager.removeItem(at: metaPath)
+        // a metadata write still in the queue would recreate the folder: remove it once more after that write
+        Self.metadataQueue.async { try? FileManager.default.removeItem(at: mainDir) }
     }
 
     /// リーダー再オープン時等、autoSave を再有効化したい場面で呼ぶ
@@ -1696,7 +1631,7 @@ class DownloadManager: ObservableObject {
             if !fileManager.fileExists(atPath: coverPath.path) {
                 do {
                     let data = try await client.fetchImageData(url: coverURL, host: host)
-                    try data.write(to: coverPath)
+                    try data.write(to: coverPath, options: .atomic)
                 } catch {
                     if case EhError.banned(let remaining) = error {
                         LogManager.shared.log("Download", "gid=\(gid) BANNED (cover DL), remaining=\(remaining ?? "unknown")")
@@ -1710,6 +1645,7 @@ class DownloadManager: ObservableObject {
 
         // 画像ページURL一覧を取得（1件ずつ直列化でネットワーク飽和防止）
         var allPageURLs: [URL] = []
+        var urlResolveStoppedEarly = false  // the page list is shorter than the work
         var page = 0
 
         // tokenが空の場合はURLが不正なのでスキップ
@@ -1885,6 +1821,7 @@ class DownloadManager: ObservableObject {
                 consecutiveFail += 1
                 LogManager.shared.log("Download", "page URL fetch fail \(consecutiveFail)/10 page=\(page): \(error)")
                 if consecutiveFail >= 10 {
+                    urlResolveStoppedEarly = true
                     LogManager.shared.log("Download", "page URL fetch give up after 10 consecutive fails page=\(page)")
                     break
                 }
@@ -1969,7 +1906,10 @@ class DownloadManager: ObservableObject {
         urlResolveReleased = true
 
         let totalPages = allPageURLs.count
-        meta.pageCount = totalPages
+        // never lower a known page count: the list is short when the image limit stopped it
+        let expectedPages = max(totalPages, pageCount)
+        meta = downloads[gid] ?? meta
+        meta.pageCount = expectedPages
         saveMetadata(meta)
 
         // 双方向DL用共有状態を初期化
@@ -2009,7 +1949,7 @@ class DownloadManager: ObservableObject {
         for index in 0..<totalPages {
             if state.downloadedSet.contains(index) { continue }
             let filePath = imageFilePath(gid: gid, page: index)
-            if fileManager.fileExists(atPath: filePath.path) {
+            if fileManager.fileExists(atPath: filePath.path), BackgroundDownloadManager.isValidImageFile(at: filePath) {
                 state.downloadedSet.insert(index)
                 continue
             }
@@ -2276,15 +2216,17 @@ class DownloadManager: ObservableObject {
 
         // 完了処理: @Published dict は subscript mutation だとSwiftUI更新が不確実
         // → MainActor + 再代入パターンで確実に通知発火させる
+        meta = downloads[gid] ?? meta  // Stop may have changed it since the start
         meta.downloadedPages = Array(state.downloadedSet)
         // 田中要望 2026-04-28: EHV (Android) と同様、retry 尽くしても取れない page があっても
         //   isComplete=true で割り切ってライブラリに入れる (Hath サーバ側で特定 page が
         //   永続的に取得不可なケース対策、起動時 auto-resume の永久ループ回避)。
         //   cancel された場合は除外。
         let wasCancelledForFinalize = activeDownloads[gid]?.isCancelled == true || (downloads[gid]?.isCancelled ?? false) || recentlyDeletedGids.contains(gid)
-        let allPagesDone = totalPages > 0 && state.downloadedSet.count >= totalPages
-        let retryExhaustedPartial = totalPages > 0 && state.downloadedSet.count > 0 && !wasCancelledForFinalize
-        meta.isComplete = allPagesDone || retryExhaustedPartial
+        meta.isComplete = DownloadedGallery.countsAsComplete(
+            done: state.downloadedSet.count, expected: expectedPages,
+            stoppedEarly: wasCancelledForFinalize || urlResolveStoppedEarly
+                || BackgroundDownloadManager.shared.isRateLimited(gid: gid))
         meta.downloadDate = Date()
         if meta.isComplete {
             meta.hasAnimatedWebp = scanHasAnimatedWebp(gid: gid)
@@ -2364,7 +2306,7 @@ class DownloadManager: ObservableObject {
             // 前方DLまたは既存ファイルでDL済みならスキップ（更新なし）
             if state.downloadedSet.contains(index) { continue }
             let filePath = imageFilePath(gid: gid, page: index)
-            if fileManager.fileExists(atPath: filePath.path) {
+            if fileManager.fileExists(atPath: filePath.path), BackgroundDownloadManager.isValidImageFile(at: filePath) {
                 state.downloadedSet.insert(index)
                 continue
             }

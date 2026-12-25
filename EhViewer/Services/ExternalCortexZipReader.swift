@@ -363,6 +363,8 @@ nonisolated final class ExternalCortexZipReader: @unchecked Sendable {
             cdSize = readU64(z64, at: 40)
             cdOffset = readU64(z64, at: 48)
         }
+        // sizes and positions come from the file: never trust them past its end
+        guard cdOffset <= fileSize, cdSize <= fileSize - cdOffset else { return nil }
 
         // Central Directory をまとめ読み
         do { try fh.seek(toOffset: cdOffset) } catch { return nil }
@@ -371,9 +373,9 @@ nonisolated final class ExternalCortexZipReader: @unchecked Sendable {
         var entries: [String: ZipEntry] = [:]
         var p = 0
         for _ in 0..<totalEntries {
-            guard p + 46 <= cd.count else { break }
+            guard p + 46 <= cd.count else { return nil }
             // signature 0x02014b50
-            guard cd[p] == 0x50, cd[p+1] == 0x4b, cd[p+2] == 0x01, cd[p+3] == 0x02 else { break }
+            guard cd[p] == 0x50, cd[p+1] == 0x4b, cd[p+2] == 0x01, cd[p+3] == 0x02 else { return nil }
             let method = readU16(cd, at: p + 10)
             var compSize: UInt64 = UInt64(readU32(cd, at: p + 20))
             var uncompSize: UInt64 = UInt64(readU32(cd, at: p + 24))
@@ -384,7 +386,7 @@ nonisolated final class ExternalCortexZipReader: @unchecked Sendable {
 
             let nameStart = p + 46
             let nameEnd = nameStart + nameLen
-            guard nameEnd <= cd.count else { break }
+            guard nameEnd + extraLen + commentLen <= cd.count else { return nil }
             let name = String(decoding: cd[nameStart..<nameEnd], as: UTF8.self)
 
             // ZIP64 extra field
@@ -395,6 +397,8 @@ nonisolated final class ExternalCortexZipReader: @unchecked Sendable {
                     let tag = readU16(cd, at: extraStart + ep)
                     let size = Int(readU16(cd, at: extraStart + ep + 2))
                     if tag == 0x0001 { // ZIP64
+                        let needed = 8 * [uncompSize, compSize, localHeaderOffset].filter { $0 == 0xFFFFFFFF }.count
+                        guard size >= needed, ep + 4 + size <= extraLen else { return nil }
                         var fp = extraStart + ep + 4
                         if uncompSize == 0xFFFFFFFF { uncompSize = readU64(cd, at: fp); fp += 8 }
                         if compSize == 0xFFFFFFFF { compSize = readU64(cd, at: fp); fp += 8 }
@@ -405,10 +409,19 @@ nonisolated final class ExternalCortexZipReader: @unchecked Sendable {
                 }
             }
 
+            guard localHeaderOffset < fileSize, compSize <= fileSize - localHeaderOffset else { return nil }
             entries[name] = ZipEntry(method: method, compressedSize: compSize, uncompressedSize: uncompSize, localHeaderOffset: localHeaderOffset)
             p = nameEnd + extraLen + commentLen
         }
         return entries
+    }
+
+    /// Where the entry's bytes start: after its local header
+    static func dataOffset(of entry: ZipEntry, in fh: FileHandle) -> UInt64? {
+        do { try fh.seek(toOffset: entry.localHeaderOffset) } catch { return nil }
+        guard let lfhPrefix = try? fh.read(upToCount: 30), lfhPrefix.count == 30 else { return nil }
+        guard lfhPrefix[0] == 0x50, lfhPrefix[1] == 0x4b, lfhPrefix[2] == 0x03, lfhPrefix[3] == 0x04 else { return nil }
+        return entry.localHeaderOffset + 30 + UInt64(readU16(lfhPrefix, at: 26)) + UInt64(readU16(lfhPrefix, at: 28))
     }
 
     /// 指定 entry の data を抽出。STORE / DEFLATE 対応。
@@ -416,15 +429,10 @@ nonisolated final class ExternalCortexZipReader: @unchecked Sendable {
         guard let fh = try? FileHandle(forReadingFrom: zipPath) else { return nil }
         defer { try? fh.close() }
 
-        // local file header を読んで data offset を計算
-        do { try fh.seek(toOffset: entry.localHeaderOffset) } catch { return nil }
-        guard let lfhPrefix = try? fh.read(upToCount: 30), lfhPrefix.count == 30 else { return nil }
-        guard lfhPrefix[0] == 0x50, lfhPrefix[1] == 0x4b, lfhPrefix[2] == 0x03, lfhPrefix[3] == 0x04 else { return nil }
-        let nameLen = Int(readU16(lfhPrefix, at: 26))
-        let extraLen = Int(readU16(lfhPrefix, at: 28))
-        let dataOffset = entry.localHeaderOffset + 30 + UInt64(nameLen) + UInt64(extraLen)
-
-        do { try fh.seek(toOffset: dataOffset) } catch { return nil }
+        // unpacked in memory, so a made-up size must not ask for all of it (a page is a few MB)
+        guard entry.uncompressedSize <= 1 << 30, entry.compressedSize <= 1 << 30,
+              let dataStart = dataOffset(of: entry, in: fh) else { return nil }
+        do { try fh.seek(toOffset: dataStart) } catch { return nil }
         guard let raw = try? fh.read(upToCount: Int(entry.compressedSize)),
               UInt64(raw.count) == entry.compressedSize else { return nil }
 

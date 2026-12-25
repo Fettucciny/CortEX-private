@@ -12,15 +12,14 @@ class AuthViewModel: ObservableObject {
 
     init() {
         isLoggedIn = CookieManager.isLoggedIn()
-        // 保存済みの値をフォームに事前入力（Keychain → UserDefaultsバックアップの順）
+        // older builds kept the login in the plain settings file after a logout: delete that copy
+        for key in [UDKey.lastMemberID, UDKey.lastPassHash, UDKey.lastIgneous] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         if let creds = CookieManager.loadCredentials() {
             memberID = creds.memberID
             passHash = creds.passHash
             igneous = creds.igneous ?? ""
-        } else {
-            memberID = UserDefaults.standard.string(forKey: UDKey.lastMemberID) ?? ""
-            passHash = UserDefaults.standard.string(forKey: UDKey.lastPassHash) ?? ""
-            igneous = UserDefaults.standard.string(forKey: UDKey.lastIgneous) ?? ""
         }
     }
 
@@ -60,14 +59,10 @@ class AuthViewModel: ObservableObject {
     }
 
     func logout() {
-        // ログアウト前にバックアップ（次回ログイン時の自動入力用）
-        if let creds = CookieManager.loadCredentials() {
-            UserDefaults.standard.set(creds.memberID, forKey: UDKey.lastMemberID)
-            UserDefaults.standard.set(creds.passHash, forKey: UDKey.lastPassHash)
-            UserDefaults.standard.set(creds.igneous ?? "", forKey: UDKey.lastIgneous)
-        }
         CookieManager.clearCredentials()
         isLoggedIn = false
-        // フォームにはバックアップ値を残す
+        memberID = ""
+        passHash = ""
+        igneous = ""
     }
 }

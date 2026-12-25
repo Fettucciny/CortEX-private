@@ -558,13 +558,13 @@ struct NhentaiReaderView: View {
         for (index, data) in pageDataCache.sorted(by: { $0.key < $1.key }) {
             let filePath = DownloadManager.shared.imageFilePath(gid: gid, page: index)
             if !FileManager.default.fileExists(atPath: filePath.path) {
-                try? data.write(to: filePath)
+                try? data.write(to: filePath, options: .atomic)
             }
             // カバー
             if index == 0 {
                 let coverPath = DownloadManager.shared.coverFilePath(gid: gid)
                 if !FileManager.default.fileExists(atPath: coverPath.path) {
-                    try? data.write(to: coverPath)
+                    try? data.write(to: coverPath, options: .atomic)
                 }
             }
             savedPages.append(index)
@@ -597,7 +597,6 @@ struct NhentaiReaderView: View {
                             .id(index)
                             .frame(maxWidth: .infinity)
                             .onAppear {
-                                ShikigamiEngine.shared.currentScreen = "Reader-NH"
                                 // 診断 2026-07-02: iPad スライダー追従不具合 (Day14) の切り分け用
                                 LogManager.shared.log("iPadScroll", "NH cell onAppear idx=\(index)")
                                 currentIndex = index

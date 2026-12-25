@@ -121,7 +121,7 @@ final class ImageCache: @unchecked Sendable {
         // nonisolated 化 (2026-06-10): 毎ページ main で write していたのがスクロールヒッチ源
         // だったため、呼び出し側 (loadSingle) は imageQueue 上から呼ぶ。FileManager/write は
         // スレッド安全、同期完了の契約は維持。
-        try? data.write(to: path)
+        try? data.write(to: path, options: .atomic)
         // 副 index (gid+page → 同じ data の hard link)
         if let gid, let page {
             let byGidDir = animatedWebPCacheDir.appendingPathComponent("byGid")
@@ -369,7 +369,7 @@ final class ImageCache: @unchecked Sendable {
                   let rep = NSBitmapImageRep(data: tiff),
                   let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9]) else { return }
             #endif
-            try? data.write(to: path)
+            try? data.write(to: path, options: .atomic)
         }
         // evict は throttle（保存毎ではなく最大1分1回、cooperative pool占有を回避）
         Self.scheduleEvictIfNeeded(self)

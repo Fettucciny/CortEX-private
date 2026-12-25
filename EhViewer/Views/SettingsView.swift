@@ -110,8 +110,6 @@ struct SettingsView: View {
         showUpdateResult = true
     }
     @AppStorage(UDKey.cortexProtocolUnlocked) private var cortexUnlocked = false
-    /// SHIKIGAMI 打電先 "IP:port" (デバッグモード内でのみ操作、ハードコード禁止)。
-    @AppStorage(UDKey.shikigamiDestination) private var shikigamiDest = ""
     @State private var showCortexActivation = false
     @State private var cortexSearchURL: URL?
 
@@ -189,20 +187,6 @@ struct SettingsView: View {
                             } label: {
                                 Label("Disable CORTEX PROTOCOL", systemImage: "lock.fill")
                             }
-                        }
-                    }
-
-                    // SHIKIGAMI 打電先 (デバッグモード内のみ表示 = 一般ユーザー到達不能)。
-                    // 空なら打電しない。ハードコードせずここから入力。
-                    if cortexUnlocked {
-                        HStack {
-                            Image(systemName: "antenna.radiowaves.left.and.right")
-                                .foregroundStyle(.secondary)
-                            TextField("SHIKIGAMI target IP:port", text: $shikigamiDest)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.footnote.monospaced())
-                                .onSubmit { ShikigamiEngine.shared.start() }
                         }
                     }
 
@@ -423,6 +407,11 @@ struct SettingsView: View {
                         Button("Change PIN") { showPINSetup = true; isPINChange = true }
                         Button("Delete PIN", role: .destructive) { PINManager.shared.removePIN() }
                     } else {
+                        if PINManager.shared.isPINLost {
+                            Text("iOS lost your PIN. Until you set a new one, your iPhone passcode opens the app.")
+                                .font(.caption2).foregroundStyle(.orange)
+                            Button("Turn off PIN lock", role: .destructive) { PINManager.shared.removePIN() }
+                        }
                         Button("Set PIN") { showPINSetup = true; isPINChange = false }
                         Text("Opens the app when Touch ID or Face ID fails. Without a PIN, your iPhone passcode is used.").font(.caption2).foregroundStyle(.secondary)
                     }
@@ -757,7 +746,7 @@ struct SettingsView: View {
                 Button("Delete All", role: .destructive) { performFullReset() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("All Keychain (login cookies), downloads, caches, favorites, and settings will be deleted. This operation cannot be undone.")
+                Text("All logins, downloads, caches, favorites, history, the wishlist, backups in the app, the PIN and settings will be deleted. This operation cannot be undone.")
             }
             .alert("Reload all favorites", isPresented: $showFullRefresh) {
                 Button("Execute") {
@@ -923,12 +912,24 @@ struct SettingsView: View {
         ImageCache.shared.clearThumbsCache()
         WebPToMP4Converter.clearAnimatedCache()
 
-        // 5. お気に入り / UserDefaults 全削除
+        // 5. Everything else on disk: favorites, history, wishlist, backups, logs. Emptied in memory first, or the
+        // running app would write them back.
+        FavoritesCache.shared.save([])
+        NhentaiFavoritesCache.shared.save([])
+        HistoryManager.shared.clearAll()
+        WishlistStore.shared.clearAll()
+        ReadHistoryStore.shared.clearAll()
+        PINManager.shared.removePIN()
+        LogManager.shared.clear()
+        LogManager.shared.deleteFiles()
+        DiskWriter.deleteAppFolders()
+
+        // 6. UserDefaults 全削除
         if let bundleID = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleID)
         }
 
-        // 6. AuthVM のログイン状態リセット
+        // 7. AuthVM のログイン状態リセット
         authVM.logout()
 
         LogManager.shared.log("Security", "Full reset completed. App should be restarted.")
@@ -1396,7 +1397,7 @@ struct CharacterCensusView: View {
         let dir = FileManager.default.temporaryDirectory
         let file = dir.appendingPathComponent("cortex_character_ages.json")
         guard let data = try? JSONSerialization.data(withJSONObject: ages, options: [.prettyPrinted, .sortedKeys]) else { return nil }
-        try? data.write(to: file)
+        try? data.write(to: file, options: .atomic)
         return file
     }
 
@@ -1511,7 +1512,7 @@ struct CharacterCensusView: View {
                                 // Age search (CORTEX PROTOCOL only)
                                 if cortexUnlocked {
                                     Button {
-                                        let q = "\(stat.name) Animecharacter Age".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? stat.name
+                                        let q = "\(stat.name) Animecharacter Age".addingPercentEncoding(withAllowedCharacters: .urlQueryValue) ?? stat.name
                                         if let url = URL(string: "https://www.google.com/search?q=\(q)") {
                                             cortexSearchURL = url
                                         }

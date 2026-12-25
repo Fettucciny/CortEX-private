@@ -32,7 +32,8 @@ nonisolated enum CookieManager: Sendable {
     }
 
     static func clearCredentials() {
-        KeychainService.deleteAll()
+        // only E-Hentai's: the saved nhentai username and password are in the same keychain service
+        for key in ["ipb_member_id", "ipb_pass_hash", "igneous"] { KeychainService.delete(key: key) }
     }
 
     static func isLoggedIn() -> Bool {

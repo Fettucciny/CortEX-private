@@ -137,7 +137,7 @@ final class PageImageHolder: ObservableObject {
         #if canImport(UIKit)
         guard let data = image.jpegData(compressionQuality: 0.85) else { return }
         let path = evictDir.appendingPathComponent("\(key).jpg")
-        try? data.write(to: path)
+        try? data.write(to: path, options: .atomic)
         #endif
     }
 
